@@ -24,7 +24,7 @@
           setChangeHandler: fn => window.addEventListener('popstate', () => fn({ state: history.state, location: { parameter: params() } }))
         }
       } };
-      document.write('<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="apple-touch-icon.png"><meta name="theme-color" content="#0a0a0a">');
+      document.write('<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="apple-touch-icon.png"><meta name="theme-color" content="#ffffff">');
     } else if (!(window.google && google.script && google.script.run)) {
       document.write('<script src="local-mock.js"><\/script>');
     }
@@ -454,7 +454,16 @@
     input:focus, select:focus, textarea:focus { border-color: var(--mint-deep); box-shadow: 0 0 0 3px rgba(0, 224, 184, .25); }
     .side-brand .em-brand b { color: var(--mint-deep); }
     .side-nav a.on { background: var(--tint); box-shadow: inset 3px 0 0 var(--mint); }
-  </style>
+  /* ===== v109 white glass: white page with a faint mint haze, frosted floating bars, orange for the main action ===== */
+:root { --bg: #fff; --orange: #ff6b2b; --orange-dark: #e85a1c; --glass: rgba(255, 255, 255, .74); --glass-line: rgba(23, 23, 23, .08);
+        --glass-shadow: 0 6px 20px rgba(23, 23, 23, .07); --shadow: var(--glass-shadow); }
+body { background: #fff; }
+body::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background: radial-gradient(70% 34% at 0% 0%, rgba(0, 224, 184, .17), rgba(255, 255, 255, 0) 70%), radial-gradient(80% 38% at 100% 80%, rgba(0, 224, 184, .12), rgba(255, 255, 255, 0) 70%); }
+.em-brand b, .side-brand .em-brand b { color: var(--orange); }
+.card { background: var(--glass); border: 1px solid var(--glass-line); box-shadow: var(--glass-shadow); border-radius: 20px; }
+.kpi, .panel, .box { border-radius: 20px; }
+</style>
 </head>
 <body>
   <div class="shell">
