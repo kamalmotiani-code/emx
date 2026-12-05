@@ -544,6 +544,7 @@ table, td, th, .tgt, .value { font-variant-numeric: tabular-nums; }
         <a href="#corp" data-page="corp"><span>🏢</span>Corporate CRM <em class="nav-badge hidden" id="navCorpBadge"></em></a>
         <div class="nav-label">Manage</div>
         <a href="#accounts" data-page="accounts"><span>🔐</span>Accounts &amp; regions <em class="nav-badge hidden" id="navAccBadge"></em></a>
+        <a href="#homes" data-page="homes" class="mgr-only"><span>🏠</span>Home addresses <em class="nav-badge hidden" id="navHomeBadge"></em></a>
         <a href="#ecycles" data-page="ecycles" class="mgr-only"><span>🚲</span>E-cycles <em class="nav-badge hidden" id="navEcBadge"></em></a>
         <a href="#learning" data-page="learning" class="mgr-only"><span>📚</span>Learning hub</a>
       </nav>
@@ -812,6 +813,23 @@ table, td, th, .tgt, .value { font-variant-numeric: tabular-nums; }
             </div>
             <p class="hint">Anyone can ask for an account in the app. Nobody can use EMotorad X until you approve them here.</p>
             <div style="overflow-x:auto"><table class="rt lt" id="accountsTable"></table></div>
+          </section>
+        </div>
+
+        <!-- ===== Home addresses: who has recorded their home address and location, and who has not ===== -->
+        <div class="page" data-page="homes">
+          <section class="card">
+            <div class="person-head">
+              <h2 style="margin:0">🏠 Home address record <span id="homeCount" class="tag ok"></span></h2>
+              <div class="tabs" id="homeTabs">
+                <button type="button" data-f="all" class="on" onclick="setHomeFilter('all')">All</button>
+                <button type="button" data-f="done" onclick="setHomeFilter('done')">Recorded</button>
+                <button type="button" data-f="todo" onclick="setHomeFilter('todo')">Pending</button>
+              </div>
+            </div>
+            <p class="hint">Each team member types their home address and records their home location once, right after logging in. Managers are not asked.
+              <button class="linkbtn2" onclick="downloadHomes()">Download as Excel (CSV)</button></p>
+            <div style="overflow-x:auto"><table class="rt lt" id="homesTable"></table></div>
           </section>
         </div>
 
@@ -1278,6 +1296,43 @@ table, td, th, .tgt, .value { font-variant-numeric: tabular-nums; }
         '</td></tr>').join('')
       : '<tr><td class="muted">No requests waiting. ' + (accounts.length ? '' : 'New sign-ups will appear here.') + '</td></tr>';
     if (vw.role === 'manager') renderRegions();
+    renderHomes();
+  }
+
+  // ----- Home addresses: one row per approved team member (managers are not asked) -----
+  let homeFilter = 'all';
+  function homeRows(list) {
+    return list.filter(a => a.status === 'Approved' && !a.manager)
+      .sort((a, b) => (a.homeAt ? 1 : 0) - (b.homeAt ? 1 : 0) || String(a.name).localeCompare(String(b.name)));
+  }
+  function setHomeFilter(f) {
+    homeFilter = f;
+    document.querySelectorAll('#homeTabs button').forEach(b => b.classList.toggle('on', b.dataset.f === f));
+    renderHomes();
+  }
+  function renderHomes() {
+    const all = homeRows(accounts), done = all.filter(a => a.homeAt), todo = all.length - done.length;
+    const list = all.filter(a => homeFilter === 'all' || (homeFilter === 'done') === !!a.homeAt);
+    document.getElementById('homeCount').textContent = done.length + ' of ' + all.length + ' recorded';
+    const nb = document.getElementById('navHomeBadge'); nb.textContent = todo; nb.classList.toggle('hidden', !todo);
+    const when = iso => iso ? new Date(iso).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '';
+    document.getElementById('homesTable').innerHTML = list.length
+      ? '<tr><th>Name</th><th>Region</th><th>Mobile</th><th>Home address</th><th>Recorded on</th><th>Map</th><th>Status</th></tr>' + list.map(a =>
+        '<tr><td><b>' + esc(a.name) + '</b><span class="sub muted" style="font-weight:500">' + esc(a.email) + '</span></td><td>' + (a.region ? esc(a.region) : '<span class="muted">—</span>') +
+        '</td><td>' + esc(a.mobile || '') + '</td><td style="min-width:240px;white-space:normal">' + (a.homeAddress ? esc(a.homeAddress) : '<span class="muted">—</span>') +
+        '</td><td>' + (a.homeAt ? when(a.homeAt) : '<span class="muted">—</span>') + '</td><td>' +
+        (a.homeMap ? '<a href="' + esc(a.homeMap) + '" target="_blank" rel="noopener">Open map</a>' : '<span class="muted">—</span>') + '</td><td>' +
+        (a.homeAt ? '<span class="tag ok">Recorded</span>' : '<span class="tag wait">Pending</span>') + '</td></tr>').join('')
+      : '<tr><td class="muted">' + (homeFilter === 'todo' && all.length ? 'Everyone has recorded their home address.' : 'Nobody here yet.') + '</td></tr>';
+  }
+  function downloadHomes() {
+    const q = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+    const rows = [['Name', 'Email', 'Mobile', 'Region', 'Home address', 'Recorded on', 'Map', 'Status']].concat(homeRows(accounts).map(a =>
+      [a.name, a.email, a.mobile, a.region, a.homeAddress, a.homeAt ? new Date(a.homeAt).toLocaleString('en-IN') : '', a.homeMap, a.homeAt ? 'Recorded' : 'Pending']));
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(new Blob(['\ufeff' + rows.map(r => r.map(q).join(',')).join('\r\n')], { type: 'text/csv' }));
+    link.download = 'EMotorad-X-home-addresses.csv';
+    link.click();
   }
 
   // ----- Regions and regional heads (managers) -----
@@ -2255,7 +2310,7 @@ table, td, th, .tgt, .value { font-variant-numeric: tabular-nums; }
 
   // ----- Website shell: pages in the sidebar, drawer on phones -----
   const PAGE_TITLES = { overview: 'Overview', team: 'Team performance', visits: 'Visits & map', sales: 'Sales & UPI Autopay',
-    hubs: 'Hubs & platforms', leads: 'Leads', corp: 'Corporate CRM', crmdetail: 'Corporate CRM', accounts: 'Accounts & regions', ecycles: 'E-cycles', learning: 'Learning hub' };
+    hubs: 'Hubs & platforms', leads: 'Leads', corp: 'Corporate CRM', crmdetail: 'Corporate CRM', accounts: 'Accounts & regions', homes: 'Home addresses', ecycles: 'E-cycles', learning: 'Learning hub' };
   function showPage(name) {
     if (!PAGE_TITLES[name]) name = 'overview';
     document.querySelectorAll('.page').forEach(p => p.classList.toggle('on', p.dataset.page === name));
