@@ -1103,10 +1103,24 @@ table, td, th, .tgt, .value { font-variant-numeric: tabular-nums; }
 
     <!-- Right after logging in, once per person: their home location. The app opens only after this. -->
     <section id="homeCard" class="card hidden">
-      <div class="card-title"><span class="ct-ico">🏠</span><h2>Record your home location</h2></div>
-      <p style="margin:10px 0 0">Before you start, the app needs your <b>home location</b>. This is asked only once.</p>
-      <p class="muted" style="margin:8px 0 0">Do this while you are at home. Switch on GPS / Location on your phone, then tap the button below.</p>
-      <button id="btnHome" class="big in" type="button" onclick="saveHome()">📍 I am at home, record my location</button>
+      <div class="card-title"><span class="ct-ico">🏠</span><h2>Record your home</h2></div>
+      <p style="margin:10px 0 0">Before you start, the app needs your <b>home address</b> and your <b>home location</b>. This is asked only once.</p>
+      <p class="muted" style="margin:8px 0 12px">Do this while you are at home. Type your full address, switch on GPS / Location on your phone, then tap the button below.</p>
+      <form id="homeForm" onsubmit="return false" autocomplete="on">
+        <label for="hmLine1">House / flat no. and building</label>
+        <input id="hmLine1" type="text" maxlength="120" autocomplete="address-line1" placeholder="Flat 302, Sai Residency">
+        <label for="hmArea">Street, area / locality</label>
+        <input id="hmArea" type="text" maxlength="120" autocomplete="address-line2" placeholder="MG Road, Baner">
+        <label for="hmLandmark">Landmark (optional)</label>
+        <input id="hmLandmark" type="text" maxlength="120" placeholder="Near City Mall">
+        <label for="hmCity">City</label>
+        <input id="hmCity" type="text" maxlength="60" autocomplete="address-level2" placeholder="Pune">
+        <label for="hmState">State</label>
+        <input id="hmState" type="text" maxlength="60" autocomplete="address-level1" placeholder="Maharashtra">
+        <label for="hmPin">PIN code</label>
+        <input id="hmPin" type="tel" inputmode="numeric" maxlength="6" autocomplete="postal-code" placeholder="411045">
+      </form>
+      <button id="btnHome" class="big in" type="button" onclick="saveHome()">📍 I am at home, save my address and location</button>
       <p class="center"><button type="button" class="linkbtn" onclick="homeLogOut()">Log out</button></p>
     </section>
 
@@ -1882,19 +1896,31 @@ table, td, th, .tgt, .value { font-variant-numeric: tabular-nums; }
       await load();
     }, m => routeError(m, [[/wrong email or password/i, 'liPass'], [/email/i, 'liEmail']], 'btnLogin'));
   }
-  // ----- First step after log in (once per person): record the home location -----
+  // ----- First step after log in (once per person): the typed home address and the home location from GPS -----
   function showHome() {
     showAuth('login');
     show('authCard', false);
     show('homeCard', true);
   }
+  function homeAddressProblem(a) {
+    if (a.line1.length < 3) return ['hmLine1', 'Please enter your house / flat number and building name.'];
+    if (a.area.length < 3) return ['hmArea', 'Please enter your street, area or locality.'];
+    if (a.city.length < 2) return ['hmCity', 'Please enter your city.'];
+    if (a.state.length < 2) return ['hmState', 'Please enter your state.'];
+    if (!/^[1-9]\d{5}$/.test(a.pin)) return ['hmPin', 'Please enter your 6-digit PIN code.'];
+    return null;
+  }
   function saveHome() {
-    if (!confirm('Are you at your home right now?\n\nYour home location is recorded only once and you cannot change it later.')) return;
+    clearFieldErrors('homeForm');
+    const a = { line1: val('hmLine1'), area: val('hmArea'), landmark: val('hmLandmark'), city: val('hmCity'), state: val('hmState'), pin: val('hmPin').replace(/\D/g, '') };
+    const bad = homeAddressProblem(a);
+    if (bad) { fieldError(bad[0], bad[1]); return; }
+    if (!confirm('Are you at your home right now?\n\nYour home address and location are recorded only once and you cannot change them later.')) return;
     withButton('btnHome', 'Finding your location…', async () => {
       const pos = await getLocation();
-      await call('saveHomeLocation', pos);
+      await call('saveHomeLocation', Object.assign({}, pos, { address: a }));
       show('homeCard', false);
-      message('Home location recorded ✅', 'ok');
+      message('Home address and location recorded ✅', 'ok');
       helloShown = false;
       await load();
     });
@@ -2203,7 +2229,7 @@ table, td, th, .tgt, .value { font-variant-numeric: tabular-nums; }
   function closeProfile() { show('profileMenu', false); }
   // ----- Check for updates (profile menu). version.json on GitHub Pages names the newest screens and the newest Android app;
   // SCREENS_VERSION is what this page is. Bump both together whenever the screens are published. -----
-  const SCREENS_VERSION = 112, VERSION_URL = 'https://kamalmotiani-code.github.io/emx/version.json';
+  const SCREENS_VERSION = 113, VERSION_URL = 'https://kamalmotiani-code.github.io/emx/version.json';
   function updateAdvice(latest, have, ua, canReload) { const m = /EMRocketApp\/(\d+(?:\.\d+)?)/.exec(String(ua || '')); if (m && latest && parseFloat(m[1]) < Number(latest.app)) return 'app'; return canReload && latest && Number(latest.screens) > have ? 'screens' : 'latest'; }
   async function checkForUpdate(btn) {
     const msg = document.getElementById('updMsg');

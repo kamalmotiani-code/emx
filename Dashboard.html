@@ -1268,8 +1268,9 @@ table, td, th, .tgt, .value { font-variant-numeric: tabular-nums; }
         '<td>' + statusTag(a) + (a.resetRequestedAt ? '<span class="sub" style="color:#8a5a00">New password requested ' + when(a.resetRequestedAt) + '</span>' : '') +
         (a.lastLogin ? '<span class="sub muted" style="font-weight:500">Last login ' + when(a.lastLogin) + '</span>' : '') +
         (a.status !== 'Approved' || (!a.homeAt && (a.manager || !a.homeAsked)) ? '' : a.homeAt
-          ? '<span class="sub muted" style="font-weight:500">🏠 Home recorded ' + when(a.homeAt) + (a.homeMap ? ' · <a href="' + esc(a.homeMap) + '" target="_blank" rel="noopener">map</a>' : '') + '</span>'
-          : '<span class="sub" style="color:#8a5a00">🏠 Home location not recorded yet</span>') + '</td><td>' +
+          ? '<span class="sub muted" style="font-weight:500">🏠 Home recorded ' + when(a.homeAt) + (a.homeMap ? ' · <a href="' + esc(a.homeMap) + '" target="_blank" rel="noopener">map</a>' : '') + '</span>' +
+            (a.homeAddress ? '<span class="sub muted" style="font-weight:500">' + esc(a.homeAddress) + '</span>' : '')
+          : '<span class="sub" style="color:#8a5a00">🏠 Home address and location not recorded yet</span>') + '</td><td>' +
         (a.status === 'Pending' ? btn(a, 'approve', 'yes', 'Approve') + btn(a, 'reject', 'no', 'Reject') : '') +
         (a.resetRequestedAt ? btn(a, 'approveReset', 'yes', 'Approve new password') + btn(a, 'rejectReset', 'grey', 'Ignore') : '') +
         (a.status === 'Approved' && !a.manager && !a.resetRequestedAt ? btn(a, 'remove', 'no', 'Remove access') : '') +
