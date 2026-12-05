@@ -1350,7 +1350,8 @@ table, td, th, .tgt, .value { font-variant-numeric: tabular-nums; }
     <!-- Delivery update of this person's own sales (from the Sales register) -->
     <section id="deliveryCard" class="card hidden" data-page="me">
       <div class="month-head"><h2>🚚 Delivery updates</h2></div>
-      <p class="muted small" style="margin:4px 0 6px">Your sales, with the order ID, transporter and docket number once the bike is dispatched.</p>
+      <p class="muted small" style="margin:4px 0 6px" id="deliveryHint">Your sales, with the order ID, transporter and docket number once the bike is dispatched.</p>
+      <input id="deliverySearch" class="hidden" type="search" placeholder="Search customer, executive, invoice, docket…" oninput="renderDeliveries()" aria-label="Search delivery updates">
       <div id="deliveryList"></div>
     </section>
 
@@ -2258,7 +2259,7 @@ table, td, th, .tgt, .value { font-variant-numeric: tabular-nums; }
   function closeProfile() { show('profileMenu', false); }
   // ----- Check for updates (profile menu). version.json on GitHub Pages names the newest screens and the newest Android app;
   // SCREENS_VERSION is what this page is. Bump both together whenever the screens are published. -----
-  const SCREENS_VERSION = 116, VERSION_URL = 'https://kamalmotiani-code.github.io/emx/version.json';
+  const SCREENS_VERSION = 117, VERSION_URL = 'https://kamalmotiani-code.github.io/emx/version.json';
   function updateAdvice(latest, have, ua, canReload) { const m = /EMRocketApp\/(\d+(?:\.\d+)?)/.exec(String(ua || '')); if (m && latest && parseFloat(m[1]) < Number(latest.app)) return 'app'; return canReload && latest && Number(latest.screens) > have ? 'screens' : 'latest'; }
   async function checkForUpdate(btn) {
     const msg = document.getElementById('updMsg');
@@ -3529,10 +3530,17 @@ table, td, th, .tgt, .value { font-variant-numeric: tabular-nums; }
         (i <= d.step ? (notes[i] ? '<small>' + notes[i] + '</small>' : '') : i === d.step + 1 ? '<small>' + waiting[i] + '</small>' : '') + '</div></div>').join('') + '</div></div>';
   }
   function renderDeliveries() {
-    const list = (state && state.deliveries) || [];
-    show('deliveryCard', list.length > 0);
-    document.getElementById('deliveryList').innerHTML = list.map(d => '<div class="dl-item"><div class="dl-who"><b>' + esc(d.customer) + '</b> · ' + esc(d.model) +
-      (d.bookingDate ? '<span class="muted"> · booked ' + shortDay(d.bookingDate) + '</span>' : '') + '</div>' + deliveryHtml(d) + '</div>').join('');
+    const all = (state && state.deliveries) || [], team = !!state && state.role && state.role !== 'exec';
+    show('deliveryCard', all.length > 0);
+    document.getElementById('deliveryHint').textContent = team
+      ? (state.role === 'manager' ? 'Every sale' : 'Your region\'s sales') + ', with the invoice, transporter and docket number once the bike is dispatched.'
+      : 'Your sales, with the order ID, transporter and docket number once the bike is dispatched.';
+    show('deliverySearch', all.length > 5);
+    const q = all.length > 5 ? val('deliverySearch').toLowerCase() : '';
+    const list = q ? all.filter(d => [d.customer, d.name, d.model, d.orderId, d.invoice, d.docket, d.transporter, d.stage, d.frame].join(' ').toLowerCase().indexOf(q) !== -1) : all;
+    document.getElementById('deliveryList').innerHTML = list.length ? list.map(d => '<div class="dl-item"><div class="dl-who"><b>' + esc(d.customer) + '</b> · ' + esc(d.model) +
+      (d.bookingDate ? '<span class="muted"> · booked ' + shortDay(d.bookingDate) + '</span>' : '') + (team && d.name ? '<div class="muted small">Sold by ' + esc(d.name) + '</div>' : '') + '</div>' + deliveryHtml(d) + '</div>').join('')
+      : '<p class="muted" style="margin:10px 0">Nothing matches "' + esc(q) + '".</p>';
   }
   function leadCard(l) {
     const today = todayYmd(), late = l.nextDate && l.nextDate < today, isToday = l.nextDate === today;
