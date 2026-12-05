@@ -969,6 +969,9 @@ body { font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-
 h1, h2, h3, .hero-name, .card-title h2, .page-head h1, .site-hero h2, .must-update h2 { font-family: 'Sora', 'Inter', system-ui, sans-serif; letter-spacing: -.02em; }
 .kpi .value, .hero-stats b, .inc-pill b, .ring span, .lb-rank, .clock, #clock { font-family: 'Sora', 'Inter', system-ui, sans-serif; font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
 table, td, th, .tgt, .value { font-variant-numeric: tabular-nums; }
+/* ===== v112 check for updates (profile menu) ===== */
+.pm-upd { margin: 2px 8px 6px; padding: 8px 10px; border-radius: 12px; background: var(--accent-tint); color: var(--accent-dark); font-size: 13px; line-height: 1.4; }
+.pm-upd a { color: var(--orange-dark); font-weight: 700; }
 </style>
 </head>
 <body>
@@ -999,6 +1002,8 @@ table, td, th, .tgt, .value { font-variant-numeric: tabular-nums; }
       <button type="button" onclick="closeProfile(); openMe()">📊 My month</button>
       <button type="button" onclick="closeProfile(); openLearning()">📚 Learning hub</button>
       <button type="button" onclick="closeProfile(); openAssets()">🚲 My e-cycle</button>
+      <button type="button" id="updBtn" onclick="checkForUpdate(this)">🔄 Check for updates</button>
+      <div id="updMsg" class="pm-upd hidden" aria-live="polite"></div>
       <button type="button" class="pm-out" onclick="closeProfile(); logOut()">↪ Log out</button>
     </div>
   </header>
@@ -2196,6 +2201,23 @@ table, td, th, .tgt, .value { font-variant-numeric: tabular-nums; }
   tickClock(); setInterval(tickClock, 15000);
   function toggleProfile(e) { if (e) e.stopPropagation(); document.getElementById('profileMenu').classList.toggle('hidden'); }
   function closeProfile() { show('profileMenu', false); }
+  // ----- Check for updates (profile menu). version.json on GitHub Pages names the newest screens and the newest Android app;
+  // SCREENS_VERSION is what this page is. Bump both together whenever the screens are published. -----
+  const SCREENS_VERSION = 112, VERSION_URL = 'https://kamalmotiani-code.github.io/emx/version.json';
+  function updateAdvice(latest, have, ua, canReload) { const m = /EMRocketApp\/(\d+(?:\.\d+)?)/.exec(String(ua || '')); if (m && latest && parseFloat(m[1]) < Number(latest.app)) return 'app'; return canReload && latest && Number(latest.screens) > have ? 'screens' : 'latest'; }
+  async function checkForUpdate(btn) {
+    const msg = document.getElementById('updMsg');
+    btn.disabled = true; msg.textContent = 'Checking…'; show('updMsg', true);
+    try {
+      const latest = await fetch(VERSION_URL + '?t=' + Date.now(), { cache: 'no-store' }).then(r => r.json());
+      // On the Google link the newest screens arrive with a deploy, so only the Android app can be behind there
+      const what = updateAdvice(latest, SCREENS_VERSION, navigator.userAgent, !!(window.EMX_API || window.LocalMock));
+      if (what === 'app') msg.innerHTML = 'A new app is available. <a href="' + APP_DOWNLOAD_URL + '" target="_top">Get the new app</a>';
+      else if (what === 'screens') { msg.textContent = 'Update found. Updating…'; setTimeout(() => location.replace(location.pathname + '?v=' + Number(latest.screens)), 700); }
+      else msg.textContent = 'You are on the latest version (' + SCREENS_VERSION + ').';
+    } catch (e) { msg.textContent = 'Could not check. Check your internet and try again.'; }
+    btn.disabled = false;
+  }
   document.addEventListener('click', e => { if (!e.target.closest('#profileMenu')) closeProfile(); });
 
   function onPlatform() {

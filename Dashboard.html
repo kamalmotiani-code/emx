@@ -508,6 +508,22 @@ body { font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-
 h1, h2, h3, .hero-name, .card-title h2, .page-head h1, .site-hero h2, .must-update h2 { font-family: 'Sora', 'Inter', system-ui, sans-serif; letter-spacing: -.02em; }
 .kpi .value, .hero-stats b, .inc-pill b, .ring span, .lb-rank, .clock, #clock { font-family: 'Sora', 'Inter', system-ui, sans-serif; font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
 table, td, th, .tgt, .value { font-variant-numeric: tabular-nums; }
+/* ===== v112 lighter dashboard: white glass sidebar, a pale mint hero; black only for text and the active controls ===== */
+.sidebar { background: rgba(255, 255, 255, .78); color: var(--text); border: 1px solid var(--glass-line); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); }
+@media (min-width: 981px) { .sidebar { box-shadow: 0 12px 34px rgba(23, 23, 23, .08); } }
+.sidebar .em-wm { filter: none; mix-blend-mode: multiply; }
+.side-brand { border-bottom-color: var(--glass-line); } .side-brand small { color: var(--muted); }
+.nav-label { color: #8a8a8a; }
+.side-nav a { color: #3a3a3a; }
+.side-nav a:hover { background: rgba(23, 23, 23, .05); color: var(--text); }
+.side-nav a.on, .side-nav a.on:hover { background: var(--mint); color: var(--mint-ink); box-shadow: 0 8px 20px rgba(0, 224, 184, .28); }
+.side-actions { border-top-color: var(--glass-line); }
+.side-actions button { color: #4a4a4a; } .side-actions button:hover { background: rgba(23, 23, 23, .05); color: var(--text); }
+.site-hero { color: var(--text); border: 1px solid var(--glass-line); box-shadow: var(--glass-shadow);
+  background: radial-gradient(60% 130% at 100% 0%, rgba(0, 224, 184, .34), rgba(0, 224, 184, 0) 62%), radial-gradient(46% 120% at 76% 115%, rgba(255, 107, 43, .2), rgba(255, 107, 43, 0) 60%), linear-gradient(120deg, #fff, #f1fdfa); }
+.site-hero small { color: var(--accent); } .site-hero h2 { color: var(--text); } .site-hero p { color: var(--muted); }
+.site-hero svg { filter: drop-shadow(0 10px 20px rgba(23, 23, 23, .16)); }
+.site-hero svg polygon:first-child { fill: #171717; } .site-hero svg polygon:last-child { stroke: #fff; }
 </style>
 </head>
 <body>
