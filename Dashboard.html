@@ -524,6 +524,10 @@ table, td, th, .tgt, .value { font-variant-numeric: tabular-nums; }
 .site-hero small { color: var(--accent); } .site-hero h2 { color: var(--text); } .site-hero p { color: var(--muted); }
 .site-hero svg { filter: drop-shadow(0 10px 20px rgba(23, 23, 23, .16)); }
 .site-hero svg polygon:first-child { fill: #171717; } .site-hero svg polygon:last-child { stroke: #fff; }
+/* ===== v113 deliveries: the five-step tracker of a sale ===== */
+.del-track { display: inline-flex; gap: 3px; margin-right: 8px; vertical-align: middle; }
+.del-track i { width: 14px; height: 6px; border-radius: 3px; background: #dfe3e6; }
+.del-track i.on { background: #00b998; }
 </style>
 </head>
 <body>
@@ -537,6 +541,7 @@ table, td, th, .tgt, .value { font-variant-numeric: tabular-nums; }
         <a href="#team" data-page="team"><span>👥</span>Team performance</a>
         <a href="#visits" data-page="visits"><span>🗺️</span>Visits &amp; map</a>
         <a href="#sales" data-page="sales"><span>🧾</span>Sales &amp; UPI</a>
+        <a href="#deliveries" data-page="deliveries"><span>🚚</span>Deliveries <em class="nav-badge hidden" id="navDelBadge"></em></a>
         <a href="#hubs" data-page="hubs"><span>🏬</span>Hubs &amp; platforms</a>
         <a href="#leads" data-page="leads"><span>🎯</span>Leads <em class="nav-badge hidden" id="navLeadBadge"></em></a>
         <!-- The month's leads and visits for the region heads' review: a separate page (needs a claude.ai login and to be shared with the person) -->
@@ -813,6 +818,18 @@ table, td, th, .tgt, .value { font-variant-numeric: tabular-nums; }
             </div>
             <p class="hint">Anyone can ask for an account in the app. Nobody can use EMotorad X until you approve them here.</p>
             <div style="overflow-x:auto"><table class="rt lt" id="accountsTable"></table></div>
+          </section>
+        </div>
+
+        <!-- ===== Deliveries: every sale with its order ID, status, transporter and docket number from the Sales register ===== -->
+        <div class="page" data-page="deliveries">
+          <section class="card">
+            <div class="card-h"><h2>🚚 Delivery update <span id="delCount" class="tag ok"></span></h2>
+              <select class="filter" id="delStatus" onchange="renderDeliveries()" aria-label="Stage"></select>
+              <select class="filter" id="delExec" onchange="renderDeliveries()" aria-label="Executive"></select>
+              <input class="search" id="delSearch" placeholder="Search customer, invoice, docket…" oninput="filterTable('delTable', this.value)"></div>
+            <p class="hint">Lead → Sale → Finance approved → Order created → Dispatched. All sales, whatever the report period. The details come from the Sales register and refresh within a few minutes of a change there.</p>
+            <div style="overflow-x:auto"><table class="rt lt" id="delTable"></table></div>
           </section>
         </div>
 
@@ -1297,6 +1314,36 @@ table, td, th, .tgt, .value { font-variant-numeric: tabular-nums; }
       : '<tr><td class="muted">No requests waiting. ' + (accounts.length ? '' : 'New sign-ups will appear here.') + '</td></tr>';
     if (vw.role === 'manager') renderRegions();
     renderHomes();
+  }
+
+  // ----- Deliveries: every sale in scope with what the Sales register says about it -----
+  function renderDeliveries() {
+    const all = (rawData && rawData.deliveries) || [];
+    const fill = (id, first, values) => {
+      const el = document.getElementById(id), cur = el.value;
+      el.innerHTML = '<option value="">' + first + '</option>' + values.map(v => '<option' + (v === cur ? ' selected' : '') + '>' + esc(v) + '</option>').join('');
+    };
+    const uniq = k => all.map(x => x[k]).filter((v, i, a) => v && a.indexOf(v) === i).sort();
+    const STEPS = ['Lead', 'Sale', 'Finance approved', 'Order created', 'Dispatched'];
+    fill('delStatus', 'All stages', STEPS.filter(s => all.some(x => x.stage === s)));
+    fill('delExec', 'All executives', uniq('name'));
+    const st = document.getElementById('delStatus').value, ex = document.getElementById('delExec').value;
+    const list = all.filter(x => (!st || x.stage === st) && (!ex || x.name === ex));
+    const todo = all.filter(x => x.step < 4).length;
+    document.getElementById('delCount').textContent = list.length + ' sale' + (list.length === 1 ? '' : 's') + (todo ? ' · ' + todo + ' not dispatched yet' : '');
+    const nb = document.getElementById('navDelBadge'); nb.textContent = todo; nb.classList.toggle('hidden', !todo);
+    const v = x => x ? esc(x) : '<span class="muted">—</span>';
+    const day = iso => /^\d{4}-\d{2}-\d{2}$/.test(iso || '') ? new Date(iso + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : esc(iso || '');
+    const track = x => '<span class="del-track" title="' + STEPS.map((s, i) => (i <= x.step ? '✓ ' : '○ ') + s).join('  ') + '">' +
+      STEPS.map((s, i) => '<i class="' + (i <= x.step ? 'on' : '') + '"></i>').join('') + '</span><span class="tag ' + (x.step >= 4 ? 'ok' : x.step === 3 ? 'hot' : 'wait') + '">' + esc(x.stage) + '</span>';
+    document.getElementById('delTable').innerHTML = list.length
+      ? '<tr><th>Customer</th><th>Executive</th><th>Model</th><th>Lead</th><th>Sale</th><th>Stage</th><th>Finance approved</th><th>Order / invoice no.</th><th>Transporter</th><th>Docket number</th><th>Dispatched</th><th>Status</th><th>Frame</th></tr>' +
+        list.map(x => '<tr><td><b>' + esc(x.customer) + '</b>' + (x.company ? '<span class="sub muted" style="font-weight:500">' + esc(x.company) + '</span>' : '') + '</td><td>' + esc(x.name) +
+          '</td><td>' + esc(x.model) + (x.colour ? '<span class="sub muted" style="font-weight:500">' + esc(x.colour) + '</span>' : '') + '</td><td>' + (x.leadDate ? day(x.leadDate) : v('')) + '</td><td>' + day(x.bookingDate) +
+          '</td><td style="white-space:nowrap">' + track(x) + '</td><td>' + v(x.finance) + '</td><td>' + (x.invoice ? esc(x.invoice) + '<span class="sub muted" style="font-weight:500">Invoice</span>' : x.orderId ? esc(x.orderId) + '<span class="sub muted" style="font-weight:500">Order ID</span>' : v('')) + '</td><td>' + v(x.transporter) + '</td><td>' + v(x.docket) + '</td><td>' + v(x.dispatchDate) +
+          '</td><td>' + v(x.status) + '</td><td>' + v(x.frame) + '</td></tr>').join('')
+      : '<tr><td class="muted">No sales here yet.</td></tr>';
+    filterTable('delTable', document.getElementById('delSearch').value);
   }
 
   // ----- Home addresses: one row per approved team member (managers are not asked) -----
@@ -2310,7 +2357,7 @@ table, td, th, .tgt, .value { font-variant-numeric: tabular-nums; }
 
   // ----- Website shell: pages in the sidebar, drawer on phones -----
   const PAGE_TITLES = { overview: 'Overview', team: 'Team performance', visits: 'Visits & map', sales: 'Sales & UPI Autopay',
-    hubs: 'Hubs & platforms', leads: 'Leads', corp: 'Corporate CRM', crmdetail: 'Corporate CRM', accounts: 'Accounts & regions', homes: 'Home addresses', ecycles: 'E-cycles', learning: 'Learning hub' };
+    deliveries: 'Deliveries', hubs: 'Hubs & platforms', leads: 'Leads', corp: 'Corporate CRM', crmdetail: 'Corporate CRM', accounts: 'Accounts & regions', homes: 'Home addresses', ecycles: 'E-cycles', learning: 'Learning hub' };
   function showPage(name) {
     if (!PAGE_TITLES[name]) name = 'overview';
     document.querySelectorAll('.page').forEach(p => p.classList.toggle('on', p.dataset.page === name));
@@ -2496,6 +2543,7 @@ table, td, th, .tgt, .value { font-variant-numeric: tabular-nums; }
     if (full) { loadAccounts(); loadCrm(); }
     try {
       rawData = await call('getDashboard', from, to);
+      renderDeliveries();
       const vw = rawData.viewer || { role: 'manager', regions: [] };
       document.body.classList.toggle('role-head', vw.role === 'head');
       document.getElementById('scopeLabel').textContent = vw.role === 'head'

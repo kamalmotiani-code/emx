@@ -972,6 +972,28 @@ table, td, th, .tgt, .value { font-variant-numeric: tabular-nums; }
 /* ===== v112 check for updates (profile menu) ===== */
 .pm-upd { margin: 2px 8px 6px; padding: 8px 10px; border-radius: 12px; background: var(--accent-tint); color: var(--accent-dark); font-size: 13px; line-height: 1.4; }
 .pm-upd a { color: var(--orange-dark); font-weight: 700; }
+/* ===== v113 delivery update: order ID, status, transporter and docket number of a sale, from the Sales register ===== */
+.dl-item { padding: 12px 0; border-top: 1px solid var(--line); }
+.dl-item:first-child { border-top: 0; padding-top: 4px; }
+.dl-who { font-size: 14px; }
+.dl-box { margin-top: 8px; padding: 10px 12px; border-radius: 14px; background: #f6f8f9; border: 1px solid var(--line); font-size: 13px; }
+.dl-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-weight: 700; margin-bottom: 4px; }
+.dl-row { display: flex; justify-content: space-between; gap: 12px; padding: 3px 0; }
+.dl-row span { color: #6b7280; flex: none; }
+.dl-row b { font-weight: 600; text-align: right; word-break: break-word; user-select: all; }
+.dl-steps { margin-top: 6px; }
+.dl-step { position: relative; display: flex; gap: 10px; padding: 0 0 12px; }
+.dl-step:last-child { padding-bottom: 2px; }
+.dl-step:not(:last-child)::before { content: ''; position: absolute; left: 10px; top: 22px; bottom: 0; width: 2px; background: #d9dee3; }
+.dl-step.done:not(:last-child)::before { background: var(--mint-deep, #00b998); }
+.dl-step > i { flex: none; width: 22px; height: 22px; border-radius: 50%; background: #e7ebee; color: #6b7280; font-style: normal; font-size: 11px; font-weight: 700; display: grid; place-items: center; z-index: 1; }
+.dl-step.done > i { background: var(--mint-deep, #00b998); color: #fff; }
+.dl-step.next > i { background: #fff; border: 2px solid var(--orange, #ff6b2b); color: var(--orange, #ff6b2b); }
+.dl-step > div { flex: 1; min-width: 0; }
+.dl-step b { display: block; font-size: 13px; }
+.dl-step:not(.done) b { color: #6b7280; font-weight: 600; }
+.dl-step small { display: block; color: #6b7280; font-size: 12px; word-break: break-word; }
+.dl-step small em { font-style: normal; font-weight: 600; color: var(--ink, #171717); user-select: all; }
 </style>
 </head>
 <body>
@@ -1323,6 +1345,13 @@ table, td, th, .tgt, .value { font-variant-numeric: tabular-nums; }
         </div>
       </div>
       <ul class="sales-list" id="recentSales"></ul>
+    </section>
+
+    <!-- Delivery update of this person's own sales (from the Sales register) -->
+    <section id="deliveryCard" class="card hidden" data-page="me">
+      <div class="month-head"><h2>🚚 Delivery updates</h2></div>
+      <p class="muted small" style="margin:4px 0 6px">Your sales, with the order ID, transporter and docket number once the bike is dispatched.</p>
+      <div id="deliveryList"></div>
     </section>
 
     <!-- Punch a sale with no lead chosen: every sale starts from a recorded test ride, so this shows how to start and finds the lead -->
@@ -1863,7 +1892,7 @@ table, td, th, .tgt, .value { font-variant-numeric: tabular-nums; }
   }
 
   // ----- Log in / create account / forgot password -----
-  const APP_CARDS = ['checkInCard', 'checkOutCard', 'todayCard', 'monthCard', 'saleCard', 'upiWaitCard', 'leadsPage', 'corpPage', 'noticesPage', 'noticeModal', 'bellBtn', 'dashLink', 'approvalsCard', 'assetAlert', 'assetLink', 'hero', 'quick', 'tabbar', 'botFab', 'botPanel'];
+  const APP_CARDS = ['checkInCard', 'checkOutCard', 'todayCard', 'monthCard', 'deliveryCard', 'saleCard', 'upiWaitCard', 'leadsPage', 'corpPage', 'noticesPage', 'noticeModal', 'bellBtn', 'dashLink', 'approvalsCard', 'assetAlert', 'assetLink', 'hero', 'quick', 'tabbar', 'botFab', 'botPanel'];
   function showAuth(mode, note, kind) {
     show('loading', false);
     APP_CARDS.forEach(id => show(id, false));
@@ -2229,7 +2258,7 @@ table, td, th, .tgt, .value { font-variant-numeric: tabular-nums; }
   function closeProfile() { show('profileMenu', false); }
   // ----- Check for updates (profile menu). version.json on GitHub Pages names the newest screens and the newest Android app;
   // SCREENS_VERSION is what this page is. Bump both together whenever the screens are published. -----
-  const SCREENS_VERSION = 114, VERSION_URL = 'https://kamalmotiani-code.github.io/emx/version.json';
+  const SCREENS_VERSION = 115, VERSION_URL = 'https://kamalmotiani-code.github.io/emx/version.json';
   function updateAdvice(latest, have, ua, canReload) { const m = /EMRocketApp\/(\d+(?:\.\d+)?)/.exec(String(ua || '')); if (m && latest && parseFloat(m[1]) < Number(latest.app)) return 'app'; return canReload && latest && Number(latest.screens) > have ? 'screens' : 'latest'; }
   async function checkForUpdate(btn) {
     const msg = document.getElementById('updMsg');
@@ -2563,6 +2592,7 @@ table, td, th, .tgt, .value { font-variant-numeric: tabular-nums; }
 
   function renderMonth() {
     const m = state.month, t = state.target;
+    renderDeliveries();
     if (!m) { show('monthCard', false); return; }
     show('monthCard', true);
     document.getElementById('monthTitle').textContent =
@@ -3481,6 +3511,29 @@ table, td, th, .tgt, .value { font-variant-numeric: tabular-nums; }
       : emptyState('📭', 'Nothing closed yet', 'Leads closed in the last 30 days show up here.');
   }
   function setLeadFilter(k) { leadFilter = k; leadForm = null; renderLeads(); }
+  // ----- Delivery update of a sale: what the Sales register says (order ID, status, transporter, docket number) -----
+  const DELIVERY_STEPS = ['Lead', 'Sale', 'Finance approved', 'Order created', 'Dispatched'];
+  function deliveryCls(d) { return d.step >= 4 ? 's-won' : d.step === 3 ? 's-due' : ''; }
+  function deliveryHtml(d) {
+    const kv = (k, v) => v ? k + ' <em>' + esc(v) + '</em>' : '';
+    const waiting = ['', '', 'Waiting for Finance to approve', 'Waiting for the order to be created', 'Not dispatched yet'];
+    const notes = [
+      d.leadDate ? 'Test ride ' + shortDay(d.leadDate) : '',
+      d.bookingDate ? 'Booked ' + shortDay(d.bookingDate) : '',
+      d.finance && !/^(yes|done|approved)$/i.test(d.finance) ? esc(d.finance) : '',
+      d.invoice ? kv('Invoice no.', d.invoice) : kv('Order ID', d.orderId),   // once invoiced, the invoice number replaces the order ID
+      [kv('Transporter', d.transporter), kv('Docket no.', d.docket), d.dispatchDate ? 'Dispatched on ' + esc(d.dispatchDate) : '', d.status ? 'Status: ' + esc(d.status) : ''].filter(Boolean).join('<br>')
+    ];
+    return '<div class="dl-box"><div class="dl-head"><span>🚚 Delivery update</span><span class="stage ' + deliveryCls(d) + '">' + esc(d.stage) + '</span></div><div class="dl-steps">' +
+      DELIVERY_STEPS.map((s, i) => '<div class="dl-step ' + (i <= d.step ? 'done' : i === d.step + 1 ? 'next' : '') + '"><i>' + (i <= d.step ? '✓' : i + 1) + '</i><div><b>' + s + '</b>' +
+        (i <= d.step ? (notes[i] ? '<small>' + notes[i] + '</small>' : '') : i === d.step + 1 ? '<small>' + waiting[i] + '</small>' : '') + '</div></div>').join('') + '</div></div>';
+  }
+  function renderDeliveries() {
+    const list = (state && state.deliveries) || [];
+    show('deliveryCard', list.length > 0);
+    document.getElementById('deliveryList').innerHTML = list.map(d => '<div class="dl-item"><div class="dl-who"><b>' + esc(d.customer) + '</b> · ' + esc(d.model) +
+      (d.bookingDate ? '<span class="muted"> · booked ' + shortDay(d.bookingDate) + '</span>' : '') + '</div>' + deliveryHtml(d) + '</div>').join('');
+  }
   function leadCard(l) {
     const today = todayYmd(), late = l.nextDate && l.nextDate < today, isToday = l.nextDate === today;
     const nextLbl = { 'Follow-up': 'Follow up', 'Payment due': l.buyType === 'UPI Autopay' || !state.fullPayOn ? 'Send the UPI Autopay link' : 'Send the full amount payment link' }[l.stage] || '';
@@ -3502,6 +3555,8 @@ table, td, th, .tgt, .value { font-variant-numeric: tabular-nums; }
         : leadForm && leadForm.id === l.id ? leadFormHtml(l, leadForm.action) : '<div class="lead-acts">' + leadActions(l) + '</div>';
     } else {
       h += '<div class="muted" style="margin-top:6px">' + (l.stage === 'Sale done' ? '✅ Sale' + (l.saleNumber ? ' number <b>' + esc(l.saleNumber) + '</b>' : ' done') : esc(l.closedReason || '')) + '</div>';
+      const dv = l.stage === 'Sale done' && (state.deliveries || []).find(d => d.leadId === l.id);
+      if (dv) h += deliveryHtml(dv);
       // Said no earlier and wants to buy now: open the lead again, so the sale still starts from its test ride
       if ((l.stage === 'Not interested' || l.stage === 'Lost') && !l.pending) {
         h += leadForm && leadForm.id === l.id ? leadFormHtml(l, leadForm.action) : '<div class="lead-acts">' + leadActions(l) + '</div>';
