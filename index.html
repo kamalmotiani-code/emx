@@ -892,9 +892,28 @@
 .hero .hero-stats .red b { color: #ff9a6e; } .hero .hero-stats .green b, .hero .hero-stats .ok b { color: var(--mint); }
 .bot-fab { background: var(--mint); color: var(--mint-ink); box-shadow: 0 8px 22px rgba(0, 185, 152, .45); }
 .card, .hero { border-radius: 18px; }
-  </style>
+  /* ===== v108 mandatory app update: an old Android app sees only this screen ===== */
+.must-update { position: fixed; inset: 0; z-index: 2147483000; background: radial-gradient(120% 80% at 100% 0%, rgba(0, 224, 184, .28) 0%, rgba(0, 224, 184, 0) 55%), #0a0a0a; color: #fff;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 28px; }
+.must-update h2 { font-size: 26px; margin: 0 0 10px; } .must-update p { color: #cecece; margin: 0 0 8px; max-width: 320px; line-height: 1.5; }
+.must-update a { display: inline-block; margin-top: 18px; padding: 15px 34px; border-radius: 999px; background: #00e0b8; color: #06121f; font-weight: 800; font-size: 17px; text-decoration: none; }
+.must-update small { display: block; margin-top: 16px; color: #9a9a9a; max-width: 300px; }
+</style>
 </head>
 <body>
+  <script>
+    // Mandatory app update. The Android app names its version in the user agent (EMRocketApp/2.0). An app older than
+    // MIN_APP_VERSION sees only the "Update required" screen; a browser is never blocked (it always has the latest screens).
+    var MIN_APP_VERSION = 2, APP_DOWNLOAD_URL = 'https://kamalmotiani-code.github.io/emrocket/';
+    function mustUpdateApp(ua, min) { var m = /EMRocketApp\/(\d+(?:\.\d+)?)/.exec(String(ua || '')); return !!m && parseFloat(m[1]) < min; }
+    if (mustUpdateApp(navigator.userAgent, MIN_APP_VERSION)) {
+      window.EMX_MUST_UPDATE = true;
+      document.write('<div class="must-update" role="alertdialog" aria-label="Update required"><h2>Update required</h2>' +
+        '<p>This version of EMotorad X no longer works. Please install the new app to continue.</p>' +
+        '<a href="' + APP_DOWNLOAD_URL + '" target="_top">Get the new app</a>' +
+        '<small>Your visits and leads are safe. The new app installs over the old one in a minute; log in once again after that.</small></div>');
+    }
+  </script>
   <header class="appbar">
     <div class="brand"><h1><span class="em-brand"><i class="em-wm" role="img" aria-label="EMotorad"></i><b>X</b></span></h1></div>
     <div class="hdr-actions">
