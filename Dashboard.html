@@ -1332,6 +1332,31 @@ table, td, th, .tgt, .value { font-variant-numeric: tabular-nums; }
   }
 
   // ----- EMI collection: every UPI Autopay sale with what Razorpay says about its mandate -----
+  // EMI collection: a new mandate link for a sold bike whose autopay was cancelled. The terms are shown first; nothing is
+  // created until the manager confirms.
+  async function relinkEmi(ref, btn) {
+    const label = btn.textContent;
+    btn.disabled = true; btn.textContent = 'Working out…';
+    try {
+      const p = await call('previewRemandate', ref);
+      if (!confirm(p.confirmText)) { btn.disabled = false; btn.textContent = label; return; }
+      btn.textContent = 'Creating…';
+      const r = await call('createRemandate', ref);
+      if (navigator.clipboard) navigator.clipboard.writeText(r.message).catch(() => {});
+      alert('New mandate link created for ' + r.customer + ':\n' + r.shortUrl + '\n\nRazorpay has sent it to the customer by SMS. The message is copied; "Share link" on the row opens WhatsApp.');
+      load(true);
+    } catch (e) { btn.disabled = false; btn.textContent = label; if (!e.handled) alert(e.message); }
+  }
+  function shareRelink(ref) {
+    const x = ((rawData && rawData.emi) || []).find(y => y.ref === ref);
+    if (x && x.relink) window.open('https://wa.me/91' + x.mobile + '?text=' + encodeURIComponent(x.relink.message), '_blank');
+  }
+  async function cancelRelink(btn) {
+    if (!confirm('Cancel the unpaid new mandate link ' + btn.dataset.r + (btn.dataset.who ? ' for ' + btn.dataset.who : '') + '?\n\nThe customer will no longer be able to pay it. Another link can then be made.')) return;
+    btn.disabled = true; btn.textContent = 'Cancelling…';
+    try { await call('cancelRemandate', btn.dataset.r); load(true); }
+    catch (e) { btn.disabled = false; btn.textContent = 'Cancel link'; if (!e.handled) alert(e.message); }
+  }
   const EMI_STATUS = { authenticated: 'Approved', active: 'Active', pending: 'Debit failed', halted: 'Halted', cancelled: 'Cancelled', paused: 'Paused', completed: 'Completed' };
   function renderEmi() {
     const all = (rawData && rawData.emi) || [];
@@ -1361,7 +1386,13 @@ table, td, th, .tgt, .value { font-variant-numeric: tabular-nums; }
         list.map(x => '<tr><td><b>' + esc(x.customer) + '</b>' + (x.company ? '<span class="sub muted" style="font-weight:500">' + esc(x.company) + '</span>' : '') + '</td><td>' + esc(x.mobile) + '</td><td>' + esc(x.name) +
           '</td><td>' + esc(x.planName || x.model) + '</td><td style="white-space:nowrap">₹' + Number(x.per).toLocaleString('en-IN') + '<span class="sub muted" style="font-weight:500">' + esc(x.frequency) + '</span></td><td>' + day(x.paidAt) + '</td><td>' + day(x.firstDebit) +
           '</td><td>' + x.emisPaid + ' of ' + x.instalments + '</td><td>' + day(due(x)) + '</td><td><span class="tag ' + (x.alert ? 'late' : 'ok') + '">' + esc(label(x)) + '</span>' +
-          (x.alert && x.alertAt ? '<span class="sub muted" style="font-weight:500">seen ' + day(x.alertAt) + '</span>' : '') + '</td><td>' + checked(x.lastChecked) + '</td></tr>').join('')
+          (x.alert && x.alertAt ? '<span class="sub muted" style="font-weight:500">seen ' + day(x.alertAt) + '</span>' : '') +
+          (x.renewedFrom ? '<span class="sub muted" style="font-weight:500">new mandate</span>' : '') +
+          (x.canRelink ? '<div style="margin-top:6px"><button type="button" class="act" data-r="' + esc(x.ref) + '" onclick="relinkEmi(this.dataset.r, this)">New mandate link</button></div>' : '') +
+          (x.relink ? '<span class="sub muted" style="font-weight:500">New link sent ' + day(x.relink.createdAt) + ', not paid yet</span><div style="margin-top:6px">' +
+            '<button type="button" class="act" data-r="' + esc(x.ref) + '" onclick="shareRelink(this.dataset.r)">Share link</button> ' +
+            '<button type="button" class="linkbtn2" data-r="' + esc(x.relink.ref) + '" data-who="' + esc(x.customer) + '" onclick="cancelRelink(this)">Cancel link</button></div>' : '') +
+          '</td><td>' + checked(x.lastChecked) + '</td></tr>').join('')
       : '<tr><td class="muted">No UPI Autopay sales here yet.</td></tr>';
     filterTable('emiTable', document.getElementById('emiSearch').value);
   }
