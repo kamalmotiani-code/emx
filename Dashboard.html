@@ -542,6 +542,7 @@ table, td, th, .tgt, .value { font-variant-numeric: tabular-nums; }
         <a href="#visits" data-page="visits"><span>🗺️</span>Visits &amp; map</a>
         <a href="#sales" data-page="sales"><span>🧾</span>Sales &amp; UPI</a>
         <a href="#deliveries" data-page="deliveries"><span>🚚</span>Deliveries <em class="nav-badge hidden" id="navDelBadge"></em></a>
+        <a href="#emi" data-page="emi"><span>💳</span>EMI collection <em class="nav-badge hidden" id="navEmiBadge"></em></a>
         <a href="#hubs" data-page="hubs"><span>🏬</span>Hubs &amp; platforms</a>
         <a href="#leads" data-page="leads"><span>🎯</span>Leads <em class="nav-badge hidden" id="navLeadBadge"></em></a>
         <!-- The month's leads and visits for the region heads' review: a separate page (needs a claude.ai login and to be shared with the person) -->
@@ -830,6 +831,18 @@ table, td, th, .tgt, .value { font-variant-numeric: tabular-nums; }
               <input class="search" id="delSearch" placeholder="Search customer, invoice, docket…" oninput="filterTable('delTable', this.value)"></div>
             <p class="hint">Lead → Sale → Finance approved → Order created → Dispatched. All sales, whatever the report period. The details come from the Sales register and refresh within a few minutes of a change there.</p>
             <div style="overflow-x:auto"><table class="rt lt" id="delTable"></table></div>
+          </section>
+        </div>
+
+        <!-- ===== EMI collection: every UPI Autopay sale with what Razorpay says about its mandate (asked once a day) ===== -->
+        <div class="page" data-page="emi">
+          <section class="card">
+            <div class="card-h"><h2>💳 EMI collection <span id="emiCount" class="tag ok"></span></h2>
+              <select class="filter" id="emiStatus" onchange="renderEmi()" aria-label="Mandate status"></select>
+              <select class="filter" id="emiExec" onchange="renderEmi()" aria-label="Executive"></select>
+              <input class="search" id="emiSearch" placeholder="Search customer, mobile, plan…" oninput="filterTable('emiTable', this.value)"></div>
+            <p class="hint">Every UPI Autopay sale, whatever the report period. EMotorad X asks Razorpay about each mandate once a day. <b>Cancelled</b>: the autopay was cancelled (the customer can do this from their UPI app). <b>Debit failed</b>: the last EMI did not go through and Razorpay is trying again. <b>Halted</b>: the tries are over and no more EMIs will be debited.</p>
+            <div style="overflow-x:auto"><table class="rt lt" id="emiTable"></table></div>
           </section>
         </div>
 
@@ -1314,6 +1327,35 @@ table, td, th, .tgt, .value { font-variant-numeric: tabular-nums; }
       : '<tr><td class="muted">No requests waiting. ' + (accounts.length ? '' : 'New sign-ups will appear here.') + '</td></tr>';
     if (vw.role === 'manager') renderRegions();
     renderHomes();
+  }
+
+  // ----- EMI collection: every UPI Autopay sale with what Razorpay says about its mandate -----
+  const EMI_STATUS = { authenticated: 'Approved', active: 'Active', pending: 'Debit failed', halted: 'Halted', cancelled: 'Cancelled', paused: 'Paused', completed: 'Completed' };
+  function renderEmi() {
+    const all = (rawData && rawData.emi) || [];
+    const fill = (id, first, values) => {
+      const el = document.getElementById(id), cur = el.value;
+      el.innerHTML = '<option value="">' + first + '</option>' + values.map(v => '<option' + (v === cur ? ' selected' : '') + '>' + esc(v) + '</option>').join('');
+    };
+    const label = x => EMI_STATUS[x.status] || x.status || 'Not known', NEED = 'Needs attention';
+    const bad = all.filter(x => x.alert).length;
+    fill('emiStatus', 'All mandates', (bad ? [NEED] : []).concat(all.map(label).filter((v, i, a) => a.indexOf(v) === i).sort()));
+    fill('emiExec', 'All executives', all.map(x => x.name).filter((v, i, a) => v && a.indexOf(v) === i).sort());
+    const st = document.getElementById('emiStatus').value, ex = document.getElementById('emiExec').value;
+    const list = all.filter(x => (!st || (st === NEED ? x.alert : label(x) === st)) && (!ex || x.name === ex));
+    document.getElementById('emiCount').textContent = list.length + ' mandate' + (list.length === 1 ? '' : 's') + (bad ? ' · ' + bad + ' need attention' : '');
+    const nb = document.getElementById('navEmiBadge'); nb.textContent = bad; nb.classList.toggle('hidden', !bad);
+    const dash = '<span class="muted">—</span>';
+    const day = iso => /^\d{4}-\d{2}-\d{2}/.test(iso || '') ? new Date(String(iso).slice(0, 10) + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : dash;
+    const checked = iso => { const t = new Date(iso); return iso && !isNaN(t) ? t.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) + ', ' + t.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' }) : dash; };
+    document.getElementById('emiTable').innerHTML = list.length
+      ? '<tr><th>Customer</th><th>Mobile</th><th>Executive</th><th>Plan</th><th>EMI</th><th>Sold on</th><th>First EMI</th><th>EMIs paid</th><th>Next debit</th><th>Mandate</th><th>Last checked</th></tr>' +
+        list.map(x => '<tr><td><b>' + esc(x.customer) + '</b>' + (x.company ? '<span class="sub muted" style="font-weight:500">' + esc(x.company) + '</span>' : '') + '</td><td>' + esc(x.mobile) + '</td><td>' + esc(x.name) +
+          '</td><td>' + esc(x.planName || x.model) + '</td><td style="white-space:nowrap">₹' + Number(x.per).toLocaleString('en-IN') + '<span class="sub muted" style="font-weight:500">' + esc(x.frequency) + '</span></td><td>' + day(x.paidAt) + '</td><td>' + day(x.firstDebit) +
+          '</td><td>' + x.emisPaid + ' of ' + x.instalments + '</td><td>' + (x.alert ? dash : day(x.nextDebit)) + '</td><td><span class="tag ' + (x.alert ? 'late' : 'ok') + '">' + esc(label(x)) + '</span>' +
+          (x.alert && x.alertAt ? '<span class="sub muted" style="font-weight:500">seen ' + day(x.alertAt) + '</span>' : '') + '</td><td>' + checked(x.lastChecked) + '</td></tr>').join('')
+      : '<tr><td class="muted">No UPI Autopay sales here yet.</td></tr>';
+    filterTable('emiTable', document.getElementById('emiSearch').value);
   }
 
   // ----- Deliveries: every sale in scope with what the Sales register says about it -----
@@ -2357,7 +2399,7 @@ table, td, th, .tgt, .value { font-variant-numeric: tabular-nums; }
 
   // ----- Website shell: pages in the sidebar, drawer on phones -----
   const PAGE_TITLES = { overview: 'Overview', team: 'Team performance', visits: 'Visits & map', sales: 'Sales & UPI Autopay',
-    deliveries: 'Deliveries', hubs: 'Hubs & platforms', leads: 'Leads', corp: 'Corporate CRM', crmdetail: 'Corporate CRM', accounts: 'Accounts & regions', homes: 'Home addresses', ecycles: 'E-cycles', learning: 'Learning hub' };
+    deliveries: 'Deliveries', emi: 'EMI collection', hubs: 'Hubs & platforms', leads: 'Leads', corp: 'Corporate CRM', crmdetail: 'Corporate CRM', accounts: 'Accounts & regions', homes: 'Home addresses', ecycles: 'E-cycles', learning: 'Learning hub' };
   function showPage(name) {
     if (!PAGE_TITLES[name]) name = 'overview';
     document.querySelectorAll('.page').forEach(p => p.classList.toggle('on', p.dataset.page === name));
@@ -2544,6 +2586,7 @@ table, td, th, .tgt, .value { font-variant-numeric: tabular-nums; }
     try {
       rawData = await call('getDashboard', from, to);
       renderDeliveries();
+      renderEmi();
       const vw = rawData.viewer || { role: 'manager', regions: [] };
       document.body.classList.toggle('role-head', vw.role === 'head');
       document.getElementById('scopeLabel').textContent = vw.role === 'head'
