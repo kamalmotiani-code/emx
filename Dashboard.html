@@ -840,6 +840,8 @@ table, td, th, .tgt, .value { font-variant-numeric: tabular-nums; }
             <div class="card-h"><h2>💳 EMI collection <span id="emiCount" class="tag ok"></span></h2>
               <select class="filter" id="emiStatus" onchange="renderEmi()" aria-label="Mandate status"></select>
               <select class="filter" id="emiExec" onchange="renderEmi()" aria-label="Executive"></select>
+              <label class="muted" style="font-size:12px;white-space:nowrap">EMI due from <input class="filter" type="date" id="emiFrom" onchange="renderEmi()" aria-label="EMI due from"></label>
+              <label class="muted" style="font-size:12px;white-space:nowrap">to <input class="filter" type="date" id="emiTo" onchange="renderEmi()" aria-label="EMI due to"></label>
               <input class="search" id="emiSearch" placeholder="Search customer, mobile, plan…" oninput="filterTable('emiTable', this.value)"></div>
             <p class="hint">Every UPI Autopay sale, whatever the report period. EMotorad X asks Razorpay about each mandate once a day. <b>Cancelled</b>: the autopay was cancelled (the customer can do this from their UPI app). <b>Debit failed</b>: the last EMI did not go through and Razorpay is trying again. <b>Halted</b>: the tries are over and no more EMIs will be debited.</p>
             <div style="overflow-x:auto"><table class="rt lt" id="emiTable"></table></div>
@@ -1342,17 +1344,23 @@ table, td, th, .tgt, .value { font-variant-numeric: tabular-nums; }
     fill('emiStatus', 'All mandates', (bad ? [NEED] : []).concat(all.map(label).filter((v, i, a) => a.indexOf(v) === i).sort()));
     fill('emiExec', 'All executives', all.map(x => x.name).filter((v, i, a) => v && a.indexOf(v) === i).sort());
     const st = document.getElementById('emiStatus').value, ex = document.getElementById('emiExec').value;
-    const list = all.filter(x => (!st || (st === NEED ? x.alert : label(x) === st)) && (!ex || x.name === ex));
-    document.getElementById('emiCount').textContent = list.length + ' mandate' + (list.length === 1 ? '' : 's') + (bad ? ' · ' + bad + ' need attention' : '');
+    // date-wise: the day the EMI is (or was) due - the next debit, or the first EMI date when Razorpay gives none (a cancelled mandate)
+    const from = document.getElementById('emiFrom').value, to = document.getElementById('emiTo').value;
+    const due = x => String(x.nextDebit || x.firstDebit || '').slice(0, 10);
+    const list = all.filter(x => (!st || (st === NEED ? x.alert : label(x) === st)) && (!ex || x.name === ex) &&
+      (!from || (due(x) && due(x) >= from)) && (!to || (due(x) && due(x) <= to)));
+    const sum = list.reduce((t, x) => t + (Number(x.per) || 0), 0);
+    document.getElementById('emiCount').textContent = list.length + ' mandate' + (list.length === 1 ? '' : 's') +
+      (from || to ? ' · EMIs ₹' + sum.toLocaleString('en-IN') : '') + (bad ? ' · ' + bad + ' need attention' : '');
     const nb = document.getElementById('navEmiBadge'); nb.textContent = bad; nb.classList.toggle('hidden', !bad);
     const dash = '<span class="muted">—</span>';
     const day = iso => /^\d{4}-\d{2}-\d{2}/.test(iso || '') ? new Date(String(iso).slice(0, 10) + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : dash;
     const checked = iso => { const t = new Date(iso); return iso && !isNaN(t) ? t.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) + ', ' + t.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' }) : dash; };
     document.getElementById('emiTable').innerHTML = list.length
-      ? '<tr><th>Customer</th><th>Mobile</th><th>Executive</th><th>Plan</th><th>EMI</th><th>Sold on</th><th>First EMI</th><th>EMIs paid</th><th>Next debit</th><th>Mandate</th><th>Last checked</th></tr>' +
+      ? '<tr><th>Customer</th><th>Mobile</th><th>Executive</th><th>Plan</th><th>EMI</th><th>Sold on</th><th>First EMI</th><th>EMIs paid</th><th>EMI due</th><th>Mandate</th><th>Last checked</th></tr>' +
         list.map(x => '<tr><td><b>' + esc(x.customer) + '</b>' + (x.company ? '<span class="sub muted" style="font-weight:500">' + esc(x.company) + '</span>' : '') + '</td><td>' + esc(x.mobile) + '</td><td>' + esc(x.name) +
           '</td><td>' + esc(x.planName || x.model) + '</td><td style="white-space:nowrap">₹' + Number(x.per).toLocaleString('en-IN') + '<span class="sub muted" style="font-weight:500">' + esc(x.frequency) + '</span></td><td>' + day(x.paidAt) + '</td><td>' + day(x.firstDebit) +
-          '</td><td>' + x.emisPaid + ' of ' + x.instalments + '</td><td>' + (x.alert ? dash : day(x.nextDebit)) + '</td><td><span class="tag ' + (x.alert ? 'late' : 'ok') + '">' + esc(label(x)) + '</span>' +
+          '</td><td>' + x.emisPaid + ' of ' + x.instalments + '</td><td>' + day(due(x)) + '</td><td><span class="tag ' + (x.alert ? 'late' : 'ok') + '">' + esc(label(x)) + '</span>' +
           (x.alert && x.alertAt ? '<span class="sub muted" style="font-weight:500">seen ' + day(x.alertAt) + '</span>' : '') + '</td><td>' + checked(x.lastChecked) + '</td></tr>').join('')
       : '<tr><td class="muted">No UPI Autopay sales here yet.</td></tr>';
     filterTable('emiTable', document.getElementById('emiSearch').value);
