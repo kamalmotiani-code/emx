@@ -2303,7 +2303,7 @@ table, td, th, .tgt, .value { font-variant-numeric: tabular-nums; }
   function closeProfile() { show('profileMenu', false); }
   // ----- Check for updates (profile menu). version.json on GitHub Pages names the newest screens and the newest Android app;
   // SCREENS_VERSION is what this page is. Bump both together whenever the screens are published. -----
-  const SCREENS_VERSION = 123, VERSION_URL = 'https://kamalmotiani-code.github.io/emx/version.json';
+  const SCREENS_VERSION = 124, VERSION_URL = 'https://kamalmotiani-code.github.io/emx/version.json';
   function updateAdvice(latest, have, ua, canReload) { const m = /EMRocketApp\/(\d+(?:\.\d+)?)/.exec(String(ua || '')); if (m && latest && parseFloat(m[1]) < Number(latest.app)) return 'app'; return canReload && latest && Number(latest.screens) > have ? 'screens' : 'latest'; }
   async function checkForUpdate(btn) {
     const msg = document.getElementById('updMsg');
@@ -3907,6 +3907,7 @@ table, td, th, .tgt, .value { font-variant-numeric: tabular-nums; }
     if (p) {
       h += '<div class="muted small" style="margin-top:6px">🗓️ Visited ' + shortDay(String(p.at || '').slice(0, 10)) + (p.metName ? ' · met ' + esc(p.metName) : '') + '<br>' +
         '🏪 Deals in: ' + esc(p.dealsIn.join(', ')) + (p.brands ? ' · ' + esc(p.brands) : '') + (p.units !== '' ? ' · about ' + esc(p.units) + ' a month' : '') +
+        (dealers.team && p.by ? '<br>🧑‍💼 Recorded by ' + esc(p.by) : '') +
         (p.outcome === 'Interested' ? '<br>👍 ' + esc(p.products.join(' + ')) + (p.followUp ? ' · follow up ' + shortDay(p.followUp) : '')
           : '<br>👎 ' + esc(p.reason)) + (p.remarks ? '<br>📝 ' + esc(p.remarks) : '') + '</div>';
     }
@@ -3914,7 +3915,7 @@ table, td, th, .tgt, .value { font-variant-numeric: tabular-nums; }
     return h + '<div class="lead-acts">' +
       (d.phone ? '<button type="button" data-v="' + esc(d.phone) + '" onclick="location.href = \'tel:\' + this.dataset.v.replace(/[^0-9+]/g, \'\')">📞 Call</button>' : '') +
       (d.map ? '<button type="button" data-v="' + esc(d.map) + '" onclick="window.open(this.dataset.v, \'_blank\')">📍 Open in Maps</button>' : '') +
-      (d.mine || !dealers.team ? '<button type="button" class="go" data-id="' + id + '" onclick="openDealerForm(this.dataset.id)">' + (p ? '✏️ Update visit' : '📝 Record visit') + '</button>' : '') + '</div></div>';
+      '<button type="button" class="go" data-id="' + id + '" onclick="openDealerForm(this.dataset.id)">' + (p ? '✏️ Update visit' : '📝 Record visit') + '</button></div></div>';
   }
   function openDealerForm(id) {
     const d = dealers.dealers.find(x => x.id === id), p = (d && d.pitch) || {};
