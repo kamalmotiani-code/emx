@@ -708,6 +708,12 @@ table, td, th, .tgt, .value { font-variant-numeric: tabular-nums; }
             <div class="card"><div class="card-h"><h2>Platform table</h2></div><div style="overflow-x:auto"><table class="rt sortable" id="platformTable"></table></div></div>
           </div>
           <div class="card">
+            <div class="card-h"><h2>🛵 EV rental / leasing hubs</h2><input class="search" placeholder="Search company, area, executive…" oninput="filterTable('rentalTable', this.value)"></div>
+            <p class="hint">Companies that lease EVs to riders, onboarded by the sales executives in the app (Check in → EV Rental → Onboard a new rental / leasing hub).
+              The location is the executive's phone position at that check-in. Every hub onboarded so far, not only this period.</p>
+            <div style="overflow-x:auto"><table class="rt lt sortable" id="rentalTable"></table></div>
+          </div>
+          <div class="card">
             <div class="card-h"><h2>Top hubs</h2><input class="search" placeholder="Search hubs…" oninput="filterTable('hubTable', this.value)"></div>
             <p class="hint">Most visited hubs in this period.</p>
             <div style="overflow-x:auto"><table class="rt sortable" id="hubTable"></table></div>
@@ -2880,7 +2886,30 @@ table, td, th, .tgt, .value { font-variant-numeric: tabular-nums; }
           '</td><td>' + h.outright + '</td><td>' + Object.keys(h.people).length + '</td><td>' + shortDate(h.last) + '</td></tr>'; }).join('')
         : '<tr><td colspan="7" class="muted">No visits in this period.</td></tr>');
 
+    renderRentalHubs(data.hubs || []);
     document.getElementById('salesTable').innerHTML = salesRows(sl, true);
+  }
+
+  // EV rental / leasing hubs: where they are (map link), how many vehicles they lease out and what a rider pays them
+  const LEASE_WORD = { Daily: 'day', Weekly: 'week', Monthly: 'month' };
+  function renderRentalHubs(all) {
+    const list = all.filter(h => h.type === 'EV rental').sort((a, b) => (Number(b.fleet) || 0) - (Number(a.fleet) || 0));
+    const inr = n => '₹' + Number(n).toLocaleString('en-IN');
+    const sub = t => t ? '<span class="sub muted" style="font-weight:500">' + esc(t) + '</span>' : '';
+    const ok = v => v !== '' && v != null;
+    document.getElementById('rentalTable').innerHTML =
+      '<tr><th>Company</th><th>Hub</th><th>Vehicles leased out</th><th>Lease a rider pays</th><th>≈ per month</th><th>Contact</th><th>Onboarded</th><th>Latitude, longitude</th></tr>' +
+      (list.length ? list.map(h => '<tr><td><b>' + esc(h.platform) + '</b>' + sub(h.vehicles) + '</td>' +
+          '<td>' + esc(h.name) + sub([h.area, h.city].filter(Boolean).join(' · ')) + '</td>' +
+          '<td>' + (ok(h.fleet) ? Number(h.fleet).toLocaleString('en-IN') : '–') + '</td>' +
+          '<td>' + (ok(h.leaseAmount) ? inr(h.leaseAmount) + ' / ' + (LEASE_WORD[h.leasePeriod] || '') : '–') + '</td>' +
+          '<td>' + (ok(h.leaseMonthly) ? inr(h.leaseMonthly) : '–') + '</td>' +
+          '<td>' + esc(h.cmName) + sub(h.cmMobile) + (h.tlName ? sub(h.tlName + ' · ' + h.tlMobile) : '') + '</td>' +
+          '<td>' + shortDate(h.onboardedOn) + sub(h.by) + '</td>' +
+          '<td>' + (ok(h.lat) && ok(h.lng) ? '<a href="https://maps.google.com/?q=' + esc(h.lat + ',' + h.lng) + '" target="_blank" rel="noopener">📍 ' + esc(Number(h.lat).toFixed(6) + ', ' + Number(h.lng).toFixed(6)) + '</a>' : '–') + '</td></tr>').join('') +
+          '<tr class="total"><td>' + list.length + ' hub' + (list.length === 1 ? '' : 's') + '</td><td></td><td>' +
+          list.reduce((s, h) => s + (Number(h.fleet) || 0), 0).toLocaleString('en-IN') + '</td><td></td><td></td><td></td><td></td><td></td></tr>'
+        : '<tr><td colspan="8" class="muted">No rental / leasing hub onboarded yet. In the app: Check in → EV Rental → Onboard a new rental / leasing hub.</td></tr>');
   }
 
   function salesRows(list, withName) {
@@ -3214,11 +3243,22 @@ table, td, th, .tgt, .value { font-variant-numeric: tabular-nums; }
       { header: 'Onboarded By', key: 'by', width: 28 },
       { header: 'Onboarded On', key: 'on', width: 13 },
       { header: 'City', key: 'city', width: 14 },
-      { header: 'State', key: 'state', width: 14 }
+      { header: 'State', key: 'state', width: 14 },
+      { header: 'Latitude', key: 'lat', width: 12 },
+      { header: 'Longitude', key: 'lng', width: 12 },
+      { header: 'Hub Type', key: 'type', width: 12 },
+      { header: 'Fleet Size', key: 'fleet', width: 11 },
+      { header: 'Current Vehicles', key: 'vehicles', width: 24 },
+      { header: 'Lease Amount', key: 'leaseAmount', width: 13 },
+      { header: 'Lease Period', key: 'leasePeriod', width: 12 },
+      { header: 'Lease per Month (approx)', key: 'leaseMonthly', width: 16 }
     ];
+    const cell = v => v === '' || v == null ? '' : v;
     (data.hubs || []).forEach(h => hs.addRow({
       platform: h.platform, name: h.name, area: h.area, cmName: h.cmName, cmMobile: String(h.cmMobile),
-      tlName: h.tlName, tlMobile: String(h.tlMobile), by: h.by, on: h.onboardedOn || '', city: h.city || '', state: h.state || ''
+      tlName: h.tlName, tlMobile: String(h.tlMobile), by: h.by, on: h.onboardedOn || '', city: h.city || '', state: h.state || '',
+      lat: cell(h.lat), lng: cell(h.lng), type: h.type || '', fleet: cell(h.fleet), vehicles: h.vehicles || '',
+      leaseAmount: cell(h.leaseAmount), leasePeriod: h.leasePeriod || '', leaseMonthly: cell(h.leaseMonthly)
     }));
 
     // Sheet 6: Sales punched in the period (booking date)

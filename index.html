@@ -1222,6 +1222,7 @@ table, td, th, .tgt, .value { font-variant-numeric: tabular-nums; }
         <option>Instamart</option>
         <option>Zomato</option>
         <option>Swiggy</option>
+        <option value="__rental">EV Rental</option>
         <option value="__other">Other</option>
       </select>
 
@@ -1232,9 +1233,9 @@ table, td, th, .tgt, .value { font-variant-numeric: tabular-nums; }
 
       <!-- First visit to a hub: onboard it once, then it appears in "Hub" next time -->
       <div id="hubNew" class="hubbox hidden">
-        <div class="hubbox-title">New hub onboarding</div>
+        <div class="hubbox-title" id="hubNewTitle">New hub onboarding</div>
         <div id="otherPlatformRow" class="hidden">
-          <label for="otherPlatform">Platform name</label>
+          <label for="otherPlatform" id="otherPlatformLbl">Platform name</label>
           <input id="otherPlatform" autocomplete="off" placeholder="e.g. Dunzo">
         </div>
         <label for="hubName">Hub name</label>
@@ -1242,18 +1243,35 @@ table, td, th, .tgt, .value { font-variant-numeric: tabular-nums; }
         <label for="hubArea">Area</label>
         <input id="hubArea" autocomplete="off" placeholder="e.g. Koramangala, Bengaluru">
 
-        <label for="cmPick">Cluster Manager</label>
+        <label for="cmPick" id="cmLbl">Cluster Manager</label>
         <select id="cmPick" onchange="onPerson('cm')"></select>
         <div id="cmNew" class="pair hidden">
           <input id="cmName" autocomplete="off" placeholder="Name">
           <input id="cmMobile" type="tel" inputmode="numeric" maxlength="14" placeholder="10-digit mobile">
         </div>
 
-        <label for="tlPick">Team Leader (TL)</label>
+        <label for="tlPick" id="tlLbl">Team Leader (TL)</label>
         <select id="tlPick" onchange="onPerson('tl')"></select>
         <div id="tlNew" class="pair hidden">
           <input id="tlName" autocomplete="off" placeholder="Name">
           <input id="tlMobile" type="tel" inputmode="numeric" maxlength="14" placeholder="10-digit mobile">
+        </div>
+
+        <!-- EV rental / leasing company: what we need to pitch them to buy outright -->
+        <div id="rentalBox" class="hidden">
+          <label for="rentFleet">How many vehicles do they lease out?</label>
+          <input id="rentFleet" type="number" inputmode="numeric" min="1" autocomplete="off" placeholder="e.g. 150">
+          <label for="rentVehicles">Which vehicles do they lease now? (optional)</label>
+          <input id="rentVehicles" autocomplete="off" placeholder="e.g. low-speed e-scooters">
+          <label for="rentAmount">Lease amount a rider pays them (₹)</label>
+          <input id="rentAmount" type="number" inputmode="numeric" min="1" autocomplete="off" placeholder="e.g. 1900">
+          <label for="rentPeriod">That amount is</label>
+          <select id="rentPeriod">
+            <option value="Weekly">per week</option>
+            <option value="Monthly">per month</option>
+            <option value="Daily">per day</option>
+          </select>
+          <p class="muted" style="margin:10px 0 0">📍 The hub's location (latitude and longitude) is saved from your phone when you tap Check In, so do this while you are at the hub.</p>
         </div>
       </div>
 
@@ -2213,16 +2231,17 @@ table, td, th, .tgt, .value { font-variant-numeric: tabular-nums; }
 
   // ----- Home look: platform tiles, purpose chips, clock, GPS chip, profile menu -----
   const PLAT_COLORS = { Snabbit: '#7c3aed', Pronto: '#0ea5e9', InstaHelp: '#00e0b8', Blinkit: '#eab308', Zepto: '#5b21b6',
-                        Instamart: '#f97316', Zomato: '#e11d48', Swiggy: '#ea580c', __other: '#64748b' };
+                        Instamart: '#f97316', Zomato: '#e11d48', Swiggy: '#ea580c', __rental: '#0f766e', __other: '#64748b' };
+  const HUB_RENTAL = 'EV rental';   // hub type of an EV rental / leasing company (Code.gs HUB_TYPE_RENTAL)
   const PURPOSE_ICONS = { 'Test ride drive at hub': '🛵', 'Meeting with hub / city manager': '🤝', 'Product demo & pitch to riders': '🎤',
     'New hub onboarding': '🏗️', 'Follow-up visit': '🔁', 'Loan / booking documentation': '📄', 'Bike delivery / handover': '🚚', 'Other': '✳️' };
   const initialsOf = name => String(name || '').split(/[\s@.]+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('');
   function renderPlatTiles() {
     const cur = document.getElementById('platform').value;
-    document.getElementById('platGrid').innerHTML = KNOWN_PLATFORMS.concat(['__other']).map(p => {
-      const name = p === '__other' ? 'Other' : p;
+    document.getElementById('platGrid').innerHTML = KNOWN_PLATFORMS.concat(['__rental', '__other']).map(p => {
+      const name = p === '__other' ? 'Other' : p === '__rental' ? 'EV Rental' : p;
       return '<button type="button" class="plat' + (p === cur ? ' on' : '') + '" data-p="' + esc(p) + '" onclick="pickPlatform(this.dataset.p)">' +
-        '<i style="background:' + PLAT_COLORS[p] + '">' + (p === '__other' ? '＋' : esc(name[0])) + '</i>' + esc(name) + '</button>';
+        '<i style="background:' + PLAT_COLORS[p] + '">' + (p === '__other' ? '＋' : p === '__rental' ? '🛵' : esc(name[0])) + '</i>' + esc(name) + '</button>';
     }).join('');
   }
   function pickPlatform(p) {
@@ -2259,7 +2278,7 @@ table, td, th, .tgt, .value { font-variant-numeric: tabular-nums; }
   function closeProfile() { show('profileMenu', false); }
   // ----- Check for updates (profile menu). version.json on GitHub Pages names the newest screens and the newest Android app;
   // SCREENS_VERSION is what this page is. Bump both together whenever the screens are published. -----
-  const SCREENS_VERSION = 120, VERSION_URL = 'https://kamalmotiani-code.github.io/emx/version.json';
+  const SCREENS_VERSION = 121, VERSION_URL = 'https://kamalmotiani-code.github.io/emx/version.json';
   function updateAdvice(latest, have, ua, canReload) { const m = /EMRocketApp\/(\d+(?:\.\d+)?)/.exec(String(ua || '')); if (m && latest && parseFloat(m[1]) < Number(latest.app)) return 'app'; return canReload && latest && Number(latest.screens) > have ? 'screens' : 'latest'; }
   async function checkForUpdate(btn) {
     const msg = document.getElementById('updMsg');
@@ -2278,19 +2297,28 @@ table, td, th, .tgt, .value { font-variant-numeric: tabular-nums; }
 
   function onPlatform() {
     const p = document.getElementById('platform').value;
-    const hubs = (state.hubs || []).filter(h => p === '__other' ? KNOWN_PLATFORMS.indexOf(h.platform) === -1 : h.platform === p);
+    // EV Rental: the rental / leasing companies' hubs, whatever the company is called
+    const hubs = (state.hubs || []).filter(h => p === '__rental' ? h.type === HUB_RENTAL
+      : p === '__other' ? KNOWN_PLATFORMS.indexOf(h.platform) === -1 && h.type !== HUB_RENTAL : h.platform === p);
     show('hubPick', !!p);
     // "Onboard a new hub" sits at the top, right under "Choose hub…", so nobody has to scroll past a long list to find it
     document.getElementById('hubSelect').innerHTML = (hubs.length ? '<option value="">Choose hub…</option>' : '') +
-      '<option value="__new">➕ Onboard a new hub</option>' +
-      hubs.map(h => '<option value="' + esc(h.id) + '">' + esc((p === '__other' ? h.platform + ' – ' : '') + h.name + ', ' + h.area) + '</option>').join('');
+      '<option value="__new">➕ Onboard a new ' + (p === '__rental' ? 'rental / leasing hub' : 'hub') + '</option>' +
+      hubs.map(h => '<option value="' + esc(h.id) + '">' + esc((p === '__other' || p === '__rental' ? h.platform + ' – ' : '') + h.name + ', ' + h.area) + '</option>').join('');
     onHub();
   }
 
   function onHub() {
     const isNew = document.getElementById('hubSelect').value === '__new' && !!document.getElementById('platform').value;
+    const plat = document.getElementById('platform').value, rental = plat === '__rental';
     show('hubNew', isNew);
-    show('otherPlatformRow', document.getElementById('platform').value === '__other');
+    show('otherPlatformRow', plat === '__other' || rental);
+    show('rentalBox', rental);
+    document.getElementById('hubNewTitle').textContent = rental ? 'New EV rental / leasing hub' : 'New hub onboarding';
+    document.getElementById('otherPlatformLbl').textContent = rental ? 'Rental / leasing company name' : 'Platform name';
+    document.getElementById('otherPlatform').placeholder = rental ? 'e.g. the company that leases the vehicles' : 'e.g. Dunzo';
+    document.getElementById('cmLbl').textContent = rental ? 'Hub manager / owner' : 'Cluster Manager';
+    document.getElementById('tlLbl').textContent = rental ? 'Second contact (optional)' : 'Team Leader (TL)';
     if (isNew) {
       fillPeople('cm');
       fillPeople('tl');
@@ -2305,9 +2333,10 @@ table, td, th, .tgt, .value { font-variant-numeric: tabular-nums; }
     const people = (state.contacts && state.contacts[role]) || [];
     const sel = document.getElementById(role + 'Pick');
     // Nothing preselected: the salesperson must pick an existing person or add a new one
-    sel.innerHTML = (people.length ? '<option value="">Choose existing or add new…</option>' : '') +
+    const rental = document.getElementById('platform').value === '__rental';
+    sel.innerHTML = (people.length ? '<option value="">' + (rental && role === 'tl' ? 'No second contact' : 'Choose existing or add new…') + '</option>' : '') +
       people.map((p, i) => '<option value="' + i + '">' + esc(p.name + ' · ' + p.mobile) + '</option>').join('') +
-      '<option value="__new">➕ Add new ' + (role === 'cm' ? 'cluster manager' : 'TL') + '</option>';
+      '<option value="__new">➕ Add new ' + (rental ? (role === 'cm' ? 'hub manager' : 'contact') : role === 'cm' ? 'cluster manager' : 'TL') + '</option>';
     sel.value = people.length ? '' : '__new';
     onPerson(role);
   }
@@ -2319,8 +2348,9 @@ table, td, th, .tgt, .value { font-variant-numeric: tabular-nums; }
   }
 
   function resetCheckIn() {
-    ['platform', 'otherPlatform', 'hubName', 'hubArea', 'cmName', 'cmMobile', 'tlName', 'tlMobile']
+    ['platform', 'otherPlatform', 'hubName', 'hubArea', 'cmName', 'cmMobile', 'tlName', 'tlMobile', 'rentFleet', 'rentVehicles', 'rentAmount']
       .forEach(id => document.getElementById(id).value = '');
+    document.getElementById('rentPeriod').value = 'Weekly';
     document.getElementById('purpose').selectedIndex = 0;
     show('hubPick', false); show('hubNew', false);
     renderPlatTiles(); renderPurposeChips(); updateCheckInReady();
@@ -2335,21 +2365,29 @@ table, td, th, .tgt, .value { font-variant-numeric: tabular-nums; }
 
     let req = { hubId: hubId }, label;
     if (hubId === '__new') {
-      const cm = person('cm'), tl = person('tl');
-      if (!cm) { fieldError('cmPick', 'Please choose the cluster manager, or add a new one.'); return; }
+      // An EV rental / leasing hub: the company's name is typed, the second contact is optional, and the fleet and lease are asked
+      const rental = platform === '__rental';
+      const cmWord = rental ? 'hub manager' : 'cluster manager', tlWord = rental ? 'second contact' : 'TL';
+      const cm = person('cm'), tl = person('tl') || (rental ? { name: '', mobile: '' } : null);
+      if (!cm) { fieldError('cmPick', 'Please choose the ' + cmWord + ', or add a new one.'); return; }
       if (!tl) { fieldError('tlPick', 'Please choose the TL, or add a new one.'); return; }
-      const hub = { platform: platform === '__other' ? val('otherPlatform') : platform, name: val('hubName'), area: val('hubArea'),
+      const hub = { platform: platform === '__other' || rental ? val('otherPlatform') : platform, name: val('hubName'), area: val('hubArea'),
                     cmName: cm.name, cmMobile: cm.mobile, tlName: tl.name, tlMobile: tl.mobile };
+      if (rental) Object.assign(hub, { type: HUB_RENTAL, fleet: val('rentFleet'), vehicles: val('rentVehicles'),
+                                       leaseAmount: val('rentAmount'), leasePeriod: val('rentPeriod') });
       const mobileOk = m => /^\d{10}$/.test(String(m).replace(/\D/g, '').replace(/^(91|0)(?=\d{10}$)/, ''));
       const isNew = role => document.getElementById(role + 'Pick').value === '__new';
+      const needTl = !rental || !!(hub.tlName || hub.tlMobile);
       const checks = [
-        [!hub.platform, 'otherPlatform', 'Please enter the platform name.'],
+        [!hub.platform, 'otherPlatform', rental ? 'Please enter the rental / leasing company name.' : 'Please enter the platform name.'],
         [!hub.name, 'hubName', 'Please enter the hub name.'],
         [!hub.area, 'hubArea', 'Please enter the hub area.'],
-        [!hub.cmName, isNew('cm') ? 'cmName' : 'cmPick', 'Please enter the cluster manager\'s name.'],
-        [!mobileOk(hub.cmMobile), isNew('cm') ? 'cmMobile' : 'cmPick', 'Please enter the cluster manager\'s 10-digit mobile number.'],
-        [!hub.tlName, isNew('tl') ? 'tlName' : 'tlPick', 'Please enter the TL\'s name.'],
-        [!mobileOk(hub.tlMobile), isNew('tl') ? 'tlMobile' : 'tlPick', 'Please enter the TL\'s 10-digit mobile number.']];
+        [!hub.cmName, isNew('cm') ? 'cmName' : 'cmPick', 'Please enter the ' + cmWord + '\'s name.'],
+        [!mobileOk(hub.cmMobile), isNew('cm') ? 'cmMobile' : 'cmPick', 'Please enter the ' + cmWord + '\'s 10-digit mobile number.'],
+        [needTl && !hub.tlName, isNew('tl') ? 'tlName' : 'tlPick', 'Please enter the ' + tlWord + '\'s name.'],
+        [needTl && !mobileOk(hub.tlMobile), isNew('tl') ? 'tlMobile' : 'tlPick', 'Please enter the ' + tlWord + '\'s 10-digit mobile number.'],
+        [rental && !(Number(hub.fleet) > 0), 'rentFleet', 'Please enter how many vehicles they lease out.'],
+        [rental && !(Number(hub.leaseAmount) > 0), 'rentAmount', 'Please enter the lease amount a rider pays.']];
       const bad = checks.find(c => c[0]);
       if (bad) { fieldError(bad[1], bad[2]); return; }
       req = { newHub: hub };
