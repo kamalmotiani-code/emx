@@ -2303,7 +2303,7 @@ table, td, th, .tgt, .value { font-variant-numeric: tabular-nums; }
   function closeProfile() { show('profileMenu', false); }
   // ----- Check for updates (profile menu). version.json on GitHub Pages names the newest screens and the newest Android app;
   // SCREENS_VERSION is what this page is. Bump both together whenever the screens are published. -----
-  const SCREENS_VERSION = 125, VERSION_URL = 'https://kamalmotiani-code.github.io/emx/version.json';
+  const SCREENS_VERSION = 126, VERSION_URL = 'https://kamalmotiani-code.github.io/emx/version.json';
   function updateAdvice(latest, have, ua, canReload) { const m = /EMRocketApp\/(\d+(?:\.\d+)?)/.exec(String(ua || '')); if (m && latest && parseFloat(m[1]) < Number(latest.app)) return 'app'; return canReload && latest && Number(latest.screens) > have ? 'screens' : 'latest'; }
   async function checkForUpdate(btn) {
     const msg = document.getElementById('updMsg');
@@ -3926,12 +3926,14 @@ table, td, th, .tgt, .value { font-variant-numeric: tabular-nums; }
           (o.advance ? ' · advance ' + rupees(o.advance) : '')).join('<br>') +
         (os.length > 1 ? '<br><b>' + os.length + ' orders so far: ' + dlrQty({ ranger: sum('ranger'), viper: sum('viper') }) + ' · ' + rupees(sum('amount')) + '</b>' : '') + '</div>';
     }
-    if (dlrForm && dlrForm.id === d.id) return h + (dlrForm.kind === 'order' ? dealerOrderHtml(d) : dealerFormHtml(d)) + '</div>';
+    if (d.onboard) h += '<div class="muted small" style="margin-top:6px">🪪 Onboarded ' + shortDay(String(d.onboard.at || '').slice(0, 10)) + ' · ' + esc(d.onboard.gstName) + ' · GST ' + esc(d.onboard.gstin) + '</div>';
+    if (dlrForm && dlrForm.id === d.id) return h + (dlrForm.kind === 'order' ? dealerOrderHtml(d) : dlrForm.kind === 'onboard' ? dealerOnboardHtml(d) : dealerFormHtml(d)) + '</div>';
     return h + '<div class="lead-acts">' +
       (d.phone ? '<button type="button" data-v="' + esc(d.phone) + '" onclick="location.href = \'tel:\' + this.dataset.v.replace(/[^0-9+]/g, \'\')">📞 Call</button>' : '') +
       (d.map ? '<button type="button" data-v="' + esc(d.map) + '" onclick="window.open(this.dataset.v, \'_blank\')">📍 Open in Maps</button>' : '') +
       '<button type="button" class="' + (p ? '' : 'go') + '" data-id="' + id + '" onclick="openDealerForm(this.dataset.id)">' + (p ? '✏️ Update visit' : '📝 Record visit') + '</button>' +
-      (p && dealers.prices ? '<button type="button" class="go" data-id="' + id + '" onclick="openDealerOrder(this.dataset.id)">' + (os.length ? '🔁 Repeat order' : '🧾 Place order') + '</button>' : '') + '</div></div>';
+      (p && dealers.prices ? '<button type="button" class="go" data-id="' + id + '" onclick="openDealerOrder(this.dataset.id)">' + (os.length ? '🔁 Repeat order' : '🧾 Place order') + '</button>' : '') +
+      (p && dealers.onboarding ? '<button type="button" data-id="' + id + '" onclick="openDealerOnboard(this.dataset.id)">' + (d.onboard ? '🪪 Onboarding ✅' : '🪪 Onboard dealer') + '</button>' : '') + '</div></div>';
   }
   function openDealerForm(id) {
     const d = dealers.dealers.find(x => x.id === id), p = (d && d.pitch) || {};
@@ -4067,6 +4069,86 @@ table, td, th, .tgt, .value { font-variant-numeric: tabular-nums; }
       renderDealers();
       message('Order saved ✅', 'ok');
     }, m => routeError(m, [[/Ranger quantity|enter the quantity/i, 'doRanger'], [/Viper quantity/i, 'doViper'], [/payment mode/i, 'doPay'], [/advance/i, 'doAdvance'], [/delivery date/i, 'doDate']], 'doGo'));
+  }
+
+  // Onboarding a dealer: the details and documents the company needs to bill them (saved once; open again to correct)
+  const DLR_DOCS = [['aadhaarFront', 'Aadhaar front', true], ['aadhaarBack', 'Aadhaar back', true], ['panCard', 'PAN card', true],
+    ['gstCert', 'GST certificate', false], ['cheque', 'Cancelled cheque', false], ['udyam', 'Udyam / Shop Act', false]];
+  function openDealerOnboard(id) {
+    dlrForm = { id: id, kind: 'onboard', outcome: '', dealsIn: [], products: [], points: [], docs: {} };
+    renderDealers();
+    const el = document.getElementById('dlr-' + id);
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+  function dealerOnboardHtml(d) {
+    const b = d.onboard || {}, p = d.pitch || {}, had = b.docs || [], v = s => esc(s == null ? '' : s);
+    const inp = (id, label, value, more) => '<label for="' + id + '">' + label + '</label><input id="' + id + '" autocomplete="off" value="' + v(value) + '" ' + (more || '') + '>';
+    const opt = ' <span class="muted">(optional)</span>';
+    return '<div class="lead-form">' +
+      '<p style="margin:0;font-weight:800">🪪 ' + (d.onboard ? 'Update onboarding details' : 'Onboard this dealer') + '</p>' +
+      '<p class="muted small" style="margin:4px 0 0">Take these from the dealer. ' + (d.onboard ? 'Photos and bank details already saved are kept unless you add new ones.' : 'Photos must be clear and readable.') + '</p>' +
+      inp('obShop', 'Shop name', b.shopName || d.name, 'maxlength="120"') +
+      inp('obGstName', 'GST name <span class="muted">(legal name on the GST certificate)</span>', b.gstName, 'maxlength="120"') +
+      inp('obGstin', 'GST number (GSTIN)', b.gstin, 'maxlength="15" placeholder="07ABCDE1234F1Z5" style="text-transform:uppercase"') +
+      inp('obOwner', 'Owner name', b.ownerName || p.metName, 'maxlength="80"') +
+      inp('obMobile', 'Owner mobile number', b.mobile || p.metMobile, 'type="tel" inputmode="numeric" maxlength="14"') +
+      inp('obEmail', 'Owner email ID', b.email, 'type="email" inputmode="email" maxlength="120"') +
+      '<label for="obAddress">Shop address <span class="muted">(with PIN code)</span></label><textarea id="obAddress" rows="3" maxlength="400">' + v(b.address || d.address) + '</textarea>' +
+      '<label>Documents <span class="muted">(photos)</span></label><div class="kyc-grid" id="obDocs">' + DLR_DOCS.map(k =>
+        '<label class="shot-drop kyc' + (had.indexOf(k[0]) !== -1 ? ' has' : '') + '" id="obDoc-' + k[0] + '"><input class="sr-only" type="file" accept="image/*" onchange="pickDealerDoc(\'' + k[0] + '\', this)">' +
+        '<span>📸</span><b>' + k[1] + '</b><small>' + (had.indexOf(k[0]) !== -1 ? '✅ Saved · tap to replace' : k[2] ? 'Tap to add' : k[0] === 'cheque' ? 'Or fill the bank details below' : 'Optional') + '</small></label>').join('') + '</div>' +
+      '<label style="margin-top:14px">Bank details <span class="muted">(not needed if you added a cancelled cheque' + (b.bank ? '; saved: ' + v(b.bank) : '') + ')</span></label>' +
+      inp('obBank', 'Bank name' + opt, '', 'maxlength="80"') +
+      inp('obHolder', 'Account holder name' + opt, '', 'maxlength="120"') +
+      inp('obAccount', 'Account number' + opt, '', 'inputmode="numeric" maxlength="20"') +
+      inp('obIfsc', 'IFSC' + opt, '', 'maxlength="11" placeholder="HDFC0001234" style="text-transform:uppercase"') +
+      '<button id="obGo" type="button" class="big in" onclick="submitDealerOnboard()">🪪 Save onboarding</button>' +
+      '<p class="center" style="margin:6px 0 0"><button type="button" class="linkbtn" onclick="cancelDealerForm()">Cancel</button></p></div>';
+  }
+  async function pickDealerDoc(key, input) {
+    if (!dlrForm || dlrForm.kind !== 'onboard') return;
+    const drop = document.getElementById('obDoc-' + key), data = await shrinkImage(input.files[0]);
+    if (data) dlrForm.docs[key] = data; else delete dlrForm.docs[key];
+    if (!drop) return;
+    drop.classList.toggle('has', !!data);
+    drop.classList.remove('bad');
+    drop.style.backgroundImage = data ? 'url(' + data + ')' : '';
+    drop.querySelector('small').textContent = data ? '✅ Added · tap to change' : 'Tap to add';
+    const grid = document.getElementById('obDocs'), err = grid.nextElementSibling;
+    grid.classList.remove('bad');
+    if (err && err.classList.contains('field-err')) err.remove();
+  }
+  function submitDealerOnboard() {
+    const f = dlrForm;
+    if (!f || f.kind !== 'onboard') return;
+    clearFieldErrors('dlr-' + f.id);
+    const d = dealers.dealers.find(z => z.id === f.id) || {}, had = (d.onboard || {}).docs || [], has = k => !!f.docs[k] || had.indexOf(k) !== -1;
+    const x = { dealerId: f.id, shopName: val('obShop'), gstName: val('obGstName'), gstin: val('obGstin').toUpperCase().replace(/\s/g, ''), ownerName: val('obOwner'), mobile: val('obMobile'),
+      email: val('obEmail'), address: val('obAddress'), bankName: val('obBank'), holder: val('obHolder'), account: val('obAccount').replace(/[\s-]/g, ''), ifsc: val('obIfsc').toUpperCase().replace(/\s/g, ''),
+      docs: Object.assign({}, f.docs) };
+    if (x.shopName.length < 2) { fieldError('obShop', 'Please enter the shop name.'); return; }
+    if (x.gstName.length < 2) { fieldError('obGstName', 'Please enter the name on the GST certificate.'); return; }
+    if (!/^\d{2}[A-Z]{5}\d{4}[A-Z][A-Z0-9]Z[A-Z0-9]$/.test(x.gstin)) { fieldError('obGstin', 'Please enter the 15-character GST number, like 07ABCDE1234F1Z5.'); return; }
+    if (x.ownerName.length < 2) { fieldError('obOwner', 'Please enter the owner\'s name.'); return; }
+    if (x.mobile.replace(/\D/g, '').replace(/^(91|0)(?=\d{10}$)/, '').length !== 10) { fieldError('obMobile', 'Please enter a 10-digit mobile number.'); return; }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(x.email)) { fieldError('obEmail', 'Please enter the owner\'s email ID.'); return; }
+    if (x.address.replace(/[^A-Za-z0-9\u0900-\u097F]/g, '').length < 10) { fieldError('obAddress', 'Please enter the full shop address, with the PIN code.'); return; }
+    const miss = DLR_DOCS.find(k => k[2] && !has(k[0]));
+    if (miss) { const drop = document.getElementById('obDoc-' + miss[0]); if (drop) drop.classList.add('bad'); fieldError('obDocs', 'Please add the ' + miss[1] + ' photo.'); return; }
+    const typed = [x.bankName, x.holder, x.account, x.ifsc].some(Boolean), kept = !!(d.onboard || {}).bank;
+    if (typed) {
+      if (x.bankName.length < 2) { fieldError('obBank', 'Please enter the bank name.'); return; }
+      if (x.holder.length < 2) { fieldError('obHolder', 'Please enter the account holder\'s name.'); return; }
+      if (!/^\d{9,18}$/.test(x.account)) { fieldError('obAccount', 'Please enter the account number (9 to 18 digits).'); return; }
+      if (!/^[A-Z]{4}0[A-Z0-9]{6}$/.test(x.ifsc)) { fieldError('obIfsc', 'Please enter the 11-character IFSC, like HDFC0001234.'); return; }
+    } else if (!has('cheque') && !kept) { fieldError('obBank', 'Add a cancelled cheque photo above, or fill all four bank details.'); return; }
+    withButton('obGo', 'Saving… (photos take a moment)', async () => {
+      dealers = await call('dealerOnboard', x);
+      dlrForm = null;
+      renderDealers();
+      message('Dealer onboarded ✅', 'ok');
+    }, m => routeError(m, [[/shop name/i, 'obShop'], [/GST name/i, 'obGstName'], [/GSTIN/i, 'obGstin'], [/owner's name/i, 'obOwner'], [/mobile/i, 'obMobile'], [/email/i, 'obEmail'],
+      [/shop address/i, 'obAddress'], [/photo/i, 'obDocs'], [/bank name|cancelled cheque/i, 'obBank'], [/account holder/i, 'obHolder'], [/account number/i, 'obAccount'], [/IFSC/i, 'obIfsc']], 'obGo'));
   }
 
   // ----- Corporate CRM (managers: all regions · regional heads: their region) -----

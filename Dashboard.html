@@ -2910,25 +2910,26 @@ table, td, th, .tgt, .value { font-variant-numeric: tabular-nums; }
     document.getElementById('dealerHint').innerHTML = 'Each dealer goes to a sales executive whose home is within ' + b.radiusKm +
       ' km, shared out evenly; once visited it stays with that executive (to give a dealer to someone else, type their email in the "Assigned To" column of the Dealers tab). In the app: Home → Scooter dealers near you. ' +
       'Managers and regional heads see every dealer here and in the app, and can record a visit at any of them. A visit ends as Interested (with the expected order date or a follow-up date), ' +
-      'Not available (visit again on a date) or Not interested (with a categorised reason). Orders, the first one and every repeat order, are placed on the same dealer. <b>' +
+      'Not available (visit again on a date) or Not interested (with a categorised reason). Orders, the first one and every repeat order, are placed on the same dealer; so is onboarding (GST, bank and KYC documents: see the Dealer Onboarding tab of the sheet). <b>' +
       list.length + '</b> dealers, <b>' + free.length + '</b> with no executive within ' + b.radiusKm + ' km.' +
       ((b.noHome || []).length ? ' No home location on record, so no dealers: ' + esc(b.noHome.join(', ')) + '.' : '');
-    const by = {}, K = ['n', 'seen', 'follow', 'won', 'units', 'value', 'no'];
+    const by = {}, K = ['n', 'seen', 'follow', 'onb', 'won', 'units', 'value', 'no'];
     list.forEach(x => {
       const k = x.owner || '';
-      const e = by[k] || (by[k] = { name: x.owner ? x.ownerName : 'Nobody within ' + b.radiusKm + ' km', n: 0, seen: 0, follow: 0, won: 0, units: 0, value: 0, no: 0 });
+      const e = by[k] || (by[k] = { name: x.owner ? x.ownerName : 'Nobody within ' + b.radiusKm + ' km', n: 0, seen: 0, follow: 0, onb: 0, won: 0, units: 0, value: 0, no: 0 });
       const s = status(x);
       e.n++; if (x.outcome) e.seen++; if (s === 'Interested' || s === 'Not available') e.follow++; if (s === 'Not interested') e.no++;
+      if (x.onboardedAt) e.onb++;
       if (x.orders) { e.won++; e.units += (x.ranger || 0) + (x.viper || 0); e.value += x.orderAmount || 0; }
     });
     const keys = Object.keys(by).sort((a, c) => (a === '') - (c === '') || by[c].n - by[a].n);
     const tot = {}; K.forEach(k => { tot[k] = 0; });
-    const cells = e => '<td>' + e.n + '</td><td>' + e.seen + '</td><td>' + (e.n - e.seen) + '</td><td>' + e.follow + '</td><td>' + e.won + '</td><td>' + e.units + '</td><td>' + (e.value ? money(e.value) : '') + '</td><td>' + e.no + '</td>';
+    const cells = e => '<td>' + e.n + '</td><td>' + e.seen + '</td><td>' + (e.n - e.seen) + '</td><td>' + e.follow + '</td><td>' + e.onb + '</td><td>' + e.won + '</td><td>' + e.units + '</td><td>' + (e.value ? money(e.value) : '') + '</td><td>' + e.no + '</td>';
     document.getElementById('dealerExecTable').innerHTML =
-      '<tr><th>Sales executive</th><th>Dealers mapped</th><th>Visited</th><th>To visit</th><th>To follow up</th><th>Dealers ordered</th><th>Units ordered</th><th>Order value</th><th>Not interested</th></tr>' +
+      '<tr><th>Sales executive</th><th>Dealers mapped</th><th>Visited</th><th>To visit</th><th>To follow up</th><th>Onboarded</th><th>Dealers ordered</th><th>Units ordered</th><th>Order value</th><th>Not interested</th></tr>' +
       (keys.length ? keys.map(k => { const e = by[k]; K.forEach(q => { tot[q] += e[q]; });
         return '<tr><td><b>' + esc(e.name) + '</b>' + sub(k) + '</td>' + cells(e) + '</tr>'; }).join('') + '<tr class="total"><td>Total</td>' + cells(tot) + '</tr>'
-        : '<tr><td colspan="9" class="muted">The Dealers tab is empty.</td></tr>');
+        : '<tr><td colspan="10" class="muted">The Dealers tab is empty.</td></tr>');
     // Why dealers say no, by category (Product, Commercial, Brand, Demand, Capacity, Service, Shop)
     const noes = list.filter(x => status(x) === 'Not interested'), cat = {};
     noes.forEach(x => { const c = x.reasonCat || 'Other'; (cat[c] || (cat[c] = { n: 0, why: {} })).n++; const r = String(x.reason || 'Not recorded'); cat[c].why[r] = (cat[c].why[r] || 0) + 1; });
@@ -2944,7 +2945,7 @@ table, td, th, .tgt, .value { font-variant-numeric: tabular-nums; }
       rows.map(x => { const s = status(x), late = !x.orders && x.outcome !== 'Not interested' && next(x) && next(x) < today;
         return '<tr><td><b>' + (x.map ? '<a href="' + esc(x.map) + '" target="_blank" rel="noopener">' + esc(x.name) + '</a>' : esc(x.name)) + '</b>' + sub([x.city, x.phone].filter(Boolean).join(' · ')) + '</td>' +
         '<td>' + (x.owner ? esc(x.ownerName) + sub((x.km !== null && x.km !== '' && x.km != null ? x.km + ' km from home' : '') + (x.manual ? ' · assigned by hand' : '')) : '<span class="muted">' + (x.hasPos ? 'Nobody within ' + b.radiusKm + ' km' : 'No map position') + '</span>') + '</td>' +
-        '<td>' + (s === 'To visit' ? '<span class="muted">To visit</span>' : '<b>' + esc(s) + '</b>') + (late ? sub('follow-up overdue since ' + shortDate(next(x))) : '') + '</td>' +
+        '<td>' + (s === 'To visit' ? '<span class="muted">To visit</span>' : '<b>' + esc(s) + '</b>') + (late ? sub('follow-up overdue since ' + shortDate(next(x))) : '') + (x.onboardedAt ? sub('🪪 onboarded ' + shortDate(String(x.onboardedAt).slice(0, 10)) + ' · ' + x.gstName + ' · ' + x.gstin) : '') + '</td>' +
         '<td>' + esc(x.dealsIn) + sub(x.brands) + '</td>' +
         '<td>' + (x.units !== '' && x.units != null ? esc(x.units) + ' a month' : '') + sub(x.bizRemarks) + '</td>' +
         '<td>' + esc(x.outcome === 'Interested' ? x.products + (x.orderBy ? ' · order expected ' + shortDate(x.orderBy) : '') + (x.followUp ? ' · follow up ' + shortDate(x.followUp) : '')
@@ -3336,12 +3337,14 @@ table, td, th, .tgt, .value { font-variant-numeric: tabular-nums; }
       { header: 'Expected Order Date', key: 'orderBy', width: 13 }, { header: 'Follow-up Date', key: 'followUp', width: 13 }, { header: 'Reason Category', key: 'reasonCat', width: 16 },
       { header: 'Reason', key: 'reason', width: 26 }, { header: 'Remarks', key: 'remarks', width: 40 }, { header: 'Orders', key: 'orders', width: 8 }, { header: 'Ranger Qty', key: 'ranger', width: 10 },
       { header: 'Viper Qty', key: 'viper', width: 10 }, { header: 'Order Amount (INR)', key: 'orderAmount', width: 16 }, { header: 'Last Order On', key: 'lastOrder', width: 13 },
+      { header: 'Onboarded On', key: 'onboardedOn', width: 13 }, { header: 'Shop Name', key: 'shopName', width: 30 }, { header: 'GST Name', key: 'gstName', width: 30 }, { header: 'GSTIN', key: 'gstin', width: 18 },
       { header: 'Google Maps', key: 'map', width: 46 }
     ];
     ((data.dealers || {}).list || []).forEach(x => dl.addRow({ name: x.name, city: x.city, phone: String(x.phone || ''), ownerName: x.owner ? x.ownerName : '', owner: x.owner,
       km: x.km == null ? '' : x.km, status: x.orders ? 'Ordered' : x.outcome || 'To visit', on: String(x.at || '').slice(0, 10), metName: x.metName, metMobile: String(x.metMobile || ''),
       dealsIn: x.dealsIn, brands: x.brands, units: x.units, bizRemarks: x.bizRemarks, products: x.products, followUp: x.followUp, reason: x.reason, remarks: x.remarks, map: x.map, orderBy: x.orderBy, reasonCat: x.reasonCat,
-      orders: x.orders || '', ranger: x.ranger || '', viper: x.viper || '', orderAmount: x.orderAmount || '', lastOrder: String(x.lastOrder || '').slice(0, 10) }));
+      orders: x.orders || '', ranger: x.ranger || '', viper: x.viper || '', orderAmount: x.orderAmount || '', lastOrder: String(x.lastOrder || '').slice(0, 10),
+      onboardedOn: String(x.onboardedAt || '').slice(0, 10), shopName: x.shopName, gstName: x.gstName, gstin: x.gstin }));
 
     // Sheet: Dealer orders (the first order and every replenishment order)
     const dord = wb.addWorksheet('Dealer orders', { views: [{ state: 'frozen', ySplit: 1 }] });
