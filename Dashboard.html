@@ -2187,7 +2187,7 @@ table, td, th, .tgt, .value { font-variant-numeric: tabular-nums; }
     const plans = ulPlans();
     document.getElementById('ulPlans').innerHTML = plans.length ? plans.map(p =>
       '<button type="button" class="' + (p.id === ul.planId ? 'on' : '') + '" data-id="' + esc(p.id) + '" onclick="ulPickPlan(this.dataset.id)">' +
-      '<b>' + esc(p.model) + '</b> · ' + esc(p.name) + '<small>' + ulRs(p.down) + ' today + ' + p.instalments + ' × ' + ulRs(p.per) + (p.weekly ? ' weekly' : ' monthly') + ' = ' + ulRs(p.total) +
+      '<b>' + esc(p.model) + '</b> · ' + esc(p.name) + (((rawData && rawData.saleHold) || []).indexOf(p.model) !== -1 ? ' · <span style="color:#ba0517">sales on hold (only against an advance already paid)</span>' : '') + '<small>' + ulRs(p.down) + ' today + ' + p.instalments + ' × ' + ulRs(p.per) + (p.weekly ? ' weekly' : ' monthly') + ' = ' + ulRs(p.total) +
       (p.advanceOnly ? (rawData.oldPlansOk ? ' · old plan (only you can use it)' : ' · old plan, for this advance only') : '') + '</small></button>').join('')
       : '<div class="muted">No active plans. Add one on the UPI Plans tab of the sheet.</div>';
     const p = ulPlan();

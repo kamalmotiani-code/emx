@@ -1384,6 +1384,7 @@ table, td, th, .tgt, .value { font-variant-numeric: tabular-nums; }
     <!-- Punch a sale with no lead chosen: every sale starts from a recorded test ride, so this shows how to start and finds the lead -->
     <section id="saleStart" class="card hidden" data-page="sale">
       <div class="month-head"><h2>Punch a sale</h2></div>
+      <p id="saleHoldA" class="hidden" style="margin:8px 0 0;padding:10px 12px;border-radius:12px;background:#fff4e5;color:#8a4b00;font-weight:600"></p>
       <p style="margin:6px 0 0"><b>A sale starts from a test ride.</b></p>
       <ol class="muted" style="margin:8px 0 0;padding-left:20px;line-height:1.6">
         <li>Check in at the hub and tap <b>Add a test ride</b>. Save the rider as <b>Interested</b>.</li>
@@ -1398,6 +1399,7 @@ table, td, th, .tgt, .value { font-variant-numeric: tabular-nums; }
     <section id="saleCard" class="card hidden" data-page="sale">
       <div class="month-head"><h2>Punch a sale</h2><button type="button" class="linkbtn" onclick="closeSale()">Cancel</button></div>
       <p class="muted" id="saleContext" style="margin:2px 0 0"></p>
+      <p id="saleHoldB" class="hidden" style="margin:8px 0 0;padding:10px 12px;border-radius:12px;background:#fff4e5;color:#8a4b00;font-weight:600"></p>
       <!-- Sell now (UPI Autopay EMI link) or Prebook (₹2,000 payment link, delivery in 30 days, EMI link before delivery) -->
       <div class="chips sale-mode" id="saleMode">
         <button type="button" data-m="sale" class="on" onclick="pickSaleMode(this.dataset.m)"><span>Sell now · EMI</span></button>
@@ -2303,7 +2305,7 @@ table, td, th, .tgt, .value { font-variant-numeric: tabular-nums; }
   function closeProfile() { show('profileMenu', false); }
   // ----- Check for updates (profile menu). version.json on GitHub Pages names the newest screens and the newest Android app;
   // SCREENS_VERSION is what this page is. Bump both together whenever the screens are published. -----
-  const SCREENS_VERSION = 126, VERSION_URL = 'https://kamalmotiani-code.github.io/emx/version.json';
+  const SCREENS_VERSION = 127, VERSION_URL = 'https://kamalmotiani-code.github.io/emx/version.json';
   function updateAdvice(latest, have, ua, canReload) { const m = /EMRocketApp\/(\d+(?:\.\d+)?)/.exec(String(ua || '')); if (m && latest && parseFloat(m[1]) < Number(latest.app)) return 'app'; return canReload && latest && Number(latest.screens) > have ? 'screens' : 'latest'; }
   async function checkForUpdate(btn) {
     const msg = document.getElementById('updMsg');
@@ -2968,6 +2970,9 @@ table, td, th, .tgt, .value { font-variant-numeric: tabular-nums; }
   // Punch a sale = EMI on UPI Autopay, always from a lead (a recorded test ride) at "Payment due"; its details are filled in.
   function openSale(lead, mode) {
     goPage('sale');
+    const held = (state && state.saleHold) || [];
+    ['saleHoldA', 'saleHoldB'].forEach(id => { const el = document.getElementById(id); el.classList.toggle('hidden', !held.length);
+      el.textContent = held.length ? '⏸️ Sales of ' + held.join(', ').replace(/, ([^,]*)$/, ' and $1') + ' are on hold for now. You will be told when they open again. Keep recording visits, test rides and leads.' : ''; });
     const models = planModels();
     document.getElementById('saleModel').innerHTML = '<option value=""></option>' + models.map(m => '<option>' + esc(m) + '</option>').join('');
     document.getElementById('companyList').innerHTML = KNOWN_PLATFORMS.map(p => '<option value="' + esc(p) + '">').join('');
@@ -3034,8 +3039,10 @@ table, td, th, .tgt, .value { font-variant-numeric: tabular-nums; }
   }
   function renderModelCards() {
     const cur = document.getElementById('saleModel').value;
-    document.getElementById('modelCards').innerHTML = (salePick.mode === 'prebook' ? prebookModels() : sellModels()).map(m =>
-      '<button type="button" class="' + (m === cur ? 'on' : '') + '" data-m="' + esc(m) + '" onclick="pickModel(this.dataset.m)"><span>🚲</span>' + esc(m) +
+    const hold = (state && state.saleHold) || [];   // models whose sales are on hold (Settings -> SalesOnHold)
+    document.getElementById('modelCards').innerHTML = (salePick.mode === 'prebook' ? prebookModels() : sellModels()).map(m => hold.indexOf(m) !== -1
+      ? '<button type="button" class="soldout" disabled><span>🚲</span>' + esc(m) + '<em>On hold</em></button>'
+      : '<button type="button" class="' + (m === cur ? 'on' : '') + '" data-m="' + esc(m) + '" onclick="pickModel(this.dataset.m)"><span>🚲</span>' + esc(m) +
       '<em>' + (m === cur ? 'Selected' : 'Tap to select') + '</em></button>').join('');
     renderColourCards();
     document.getElementById('saleNext1').disabled = !cur || !salePick.colour;   // can't move on until model and colour are chosen
