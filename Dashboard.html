@@ -1020,7 +1020,7 @@ table, td, th, .tgt, .value { font-variant-numeric: tabular-nums; }
   </div>
 
   <!-- A payment link for any amount (not a sale) -->
-  <!-- Managers: correct what the team entered for a leasing hub or a scooter dealer -->
+  <!-- Managers and regional heads: correct what the team entered for a leasing hub or a scooter dealer -->
   <div id="fixModal" class="modal hidden" onclick="if (event.target === this) closeFix()">
     <div class="modal-box ul-box">
       <div class="modal-head"><div><b id="fixTitle"></b><div class="muted" id="fixSub" style="font-size:12px"></div></div>
@@ -2948,7 +2948,7 @@ table, td, th, .tgt, .value { font-variant-numeric: tabular-nums; }
     document.getElementById('salesTable').innerHTML = salesRows(sl, true);
   }
 
-  // ----- Corrections (managers): fix what the team entered for a leasing hub or a scooter dealer. -----
+  // ----- Corrections (managers and regional heads): fix what the team entered for a leasing hub or a scooter dealer. -----
   // The entry is corrected in place; every change is listed in the "Data Corrections" tab of the sheet.
   let lastDealerBoard = null, lastRentalHubs = [];
   const fxEl = id => document.getElementById(id), fxVal = id => fxEl(id).value.trim();
@@ -3142,7 +3142,7 @@ table, td, th, .tgt, .value { font-variant-numeric: tabular-nums; }
     const list = all.filter(h => h.type === 'EV rental' && h.active !== false).sort((a, b) => (Number(b.fleet) || 0) - (Number(a.fleet) || 0));
     const inr = n => '₹' + Number(n).toLocaleString('en-IN');
     const sub = t => t ? '<span class="sub muted" style="font-weight:500">' + esc(t) + '</span>' : '';
-    const ok = v => v !== '' && v != null, can = !!(rawData && rawData.viewer && rawData.viewer.role === 'manager');
+    const ok = v => v !== '' && v != null, can = true;   // managers and regional heads
     lastRentalHubs = list;
     const stat = (label, value, note) => '<div class="stat"><span>' + label + '</span><b>' + value + '</b>' + (note ? '<small>' + note + '</small>' : '') + '</div>';
     const fleet = list.reduce((t, h) => t + (Number(h.fleet) || 0), 0), month = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 7);
