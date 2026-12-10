@@ -96,6 +96,15 @@
     .stat b { display: block; font-size: 22px; font-weight: 800; margin-top: 2px; }
     .stat small { display: block; color: var(--muted); font-size: 11px; }
     .stat.warn b { color: #ba0517; }
+    .fix-sec { border-top: 1px solid var(--line); margin-top: 18px; padding-top: 4px; }
+    .fix-sec:first-child { border-top: 0; margin-top: 0; }
+    .fix-sec h3 { margin: 12px 0 0; font-size: 15px; }
+    .fix-ticks { display: flex; flex-wrap: wrap; gap: 6px 14px; }
+    .fix-ticks label { display: inline-flex; align-items: center; gap: 6px; margin: 0; font-weight: 500; }
+    .fix-ticks input { width: auto; }
+    .fix-btn { border: 1px solid var(--line); background: #fff; border-radius: 8px; padding: 4px 9px; cursor: pointer; font: 600 12px 'Inter', sans-serif; white-space: nowrap; }
+    .fix-btn:hover { border-color: var(--brand); }
+    .fix-del { margin: 14px 0 0 10px; border: 1px solid #e3b4b0; background: #fff; color: #ba0517; border-radius: 999px; padding: 10px 16px; font: inherit; font-weight: 600; cursor: pointer; }
     .kpi .label { color: var(--muted); font-size: 13px; }
     .kpi .value { font-size: 26px; font-weight: 800; margin-top: 2px; }
     .kpi.hot .value { color: var(--accent); }
@@ -1011,6 +1020,15 @@ table, td, th, .tgt, .value { font-variant-numeric: tabular-nums; }
   </div>
 
   <!-- A payment link for any amount (not a sale) -->
+  <!-- Managers: correct what the team entered for a leasing hub or a scooter dealer -->
+  <div id="fixModal" class="modal hidden" onclick="if (event.target === this) closeFix()">
+    <div class="modal-box ul-box">
+      <div class="modal-head"><div><b id="fixTitle"></b><div class="muted" id="fixSub" style="font-size:12px"></div></div>
+        <button type="button" onclick="closeFix()">Close</button></div>
+      <div class="ul-body"><div id="fixBody"></div><div id="fixErr" class="ul-err hidden"></div></div>
+    </div>
+  </div>
+
   <div id="payModal" class="modal hidden" onclick="if (event.target === this) closePayLink()">
     <div class="modal-box ul-box">
       <div class="modal-head"><div><b>Create a payment link</b><div class="muted" style="font-size:12px">Any amount, for anything — it is not counted as a sale or for incentive</div></div>
@@ -2930,9 +2948,119 @@ table, td, th, .tgt, .value { font-variant-numeric: tabular-nums; }
     document.getElementById('salesTable').innerHTML = salesRows(sl, true);
   }
 
+  // ----- Corrections (managers): fix what the team entered for a leasing hub or a scooter dealer. -----
+  // The entry is corrected in place; every change is listed in the "Data Corrections" tab of the sheet.
+  let lastDealerBoard = null, lastRentalHubs = [];
+  const fxEl = id => document.getElementById(id), fxVal = id => fxEl(id).value.trim();
+  function fixOpen(title, sub, html) {
+    fxEl('fixTitle').textContent = title; fxEl('fixSub').textContent = sub; fxEl('fixBody').innerHTML = html;
+    fixErr(''); show('fixModal', true);
+  }
+  function closeFix() { show('fixModal', false); fxEl('fixBody').innerHTML = ''; }
+  function fixErr(t) { const e = fxEl('fixErr'); e.textContent = t || ''; e.classList.toggle('hidden', !t); if (t) e.scrollIntoView({ block: 'nearest' }); }
+  const fixIn = (id, label, value, more, wide) => '<div' + (wide ? ' class="ul-wide"' : '') + '><label for="' + id + '">' + label + '</label><input id="' + id + '" autocomplete="off" value="' + esc(value == null ? '' : value) + '" ' + (more || '') + '></div>';
+  const fixSel = (id, label, options, value, more) => '<div><label for="' + id + '">' + label + '</label><select id="' + id + '" ' + (more || '') + '><option value=""></option>' +
+    options.map(o => '<option' + (o === value ? ' selected' : '') + '>' + esc(o) + '</option>').join('') + '</select></div>';
+  const fixTicks = (name, label, options, chosen) => '<div class="ul-wide"><label>' + label + '</label><div class="fix-ticks">' + options.map(o =>
+    '<label><input type="checkbox" name="' + name + '" value="' + esc(o) + '"' + (chosen.indexOf(o) !== -1 ? ' checked' : '') + '>' + esc(o) + '</label>').join('') + '</div></div>';
+  const fixTicked = name => Array.from(document.querySelectorAll('#fixBody input[name="' + name + '"]:checked')).map(i => i.value);
+  const optMuted = ' <span class="muted">(optional)</span>';
+  // Saves one correction, then reloads the dashboard so every table and total shows it
+  async function fixSave(btn, fn, args) {
+    fixErr('');
+    const label = btn.textContent;
+    btn.disabled = true; btn.textContent = 'Saving…';
+    try { await call(fn, ...args); closeFix(); load(); }
+    catch (e) { if (!e.handled) fixErr(e.message); btn.disabled = false; btn.textContent = label; }
+  }
+  // Removing or cancelling asks once more on the same button
+  function fixSure(btn, fn, args) {
+    if (btn.dataset.sure) return fixSave(btn, fn, args);
+    btn.dataset.sure = '1'; btn.textContent = 'Tap again to confirm';
+  }
+
+  function openHubFix(id) {
+    const h = lastRentalHubs.find(x => x.id === id);
+    if (!h) return;
+    const periods = ((lastDealerBoard || {}).opts || {}).leasePeriods || ['Daily', 'Weekly', 'Monthly'];
+    fixOpen('Correct leasing hub', 'Onboarded ' + shortDate(h.onboardedOn) + ' by ' + h.by + '. Who onboarded it, when and the map position stay as they are.',
+      '<div class="ul-grid">' + fixIn('hfCompany', 'Rental / leasing company', h.platform) + fixIn('hfName', 'Hub name', h.name) +
+      fixIn('hfArea', 'Area', h.area) + fixIn('hfCity', 'City', h.city) +
+      fixIn('hfFleet', 'Vehicles leased out', h.fleet, 'inputmode="numeric"') + fixIn('hfVehicles', 'Vehicles they use' + optMuted, h.vehicles) +
+      fixIn('hfLease', 'Lease a rider pays (₹)', h.leaseAmount, 'inputmode="numeric"') + fixSel('hfPeriod', 'Per', periods, h.leasePeriod) +
+      fixIn('hfCm', 'Hub manager name', h.cmName) + fixIn('hfCmMobile', 'Hub manager mobile', h.cmMobile, 'inputmode="numeric"') +
+      fixIn('hfTl', 'Second contact name' + optMuted, h.tlName) + fixIn('hfTlMobile', 'Second contact mobile' + optMuted, h.tlMobile, 'inputmode="numeric"') + '</div>' +
+      '<button type="button" class="ul-go" data-id="' + esc(id) + '" onclick="saveHubFix(this)">Save correction</button>' +
+      '<button type="button" class="fix-del" data-id="' + esc(id) + '" onclick="fixSure(this, \'hubCorrect\', [this.dataset.id, { remove: true }])">Remove this hub from the list</button>');
+  }
+  function saveHubFix(btn) {
+    fixSave(btn, 'hubCorrect', [btn.dataset.id, { platform: fxVal('hfCompany'), name: fxVal('hfName'), area: fxVal('hfArea'), city: fxVal('hfCity'), fleet: fxVal('hfFleet'),
+      vehicles: fxVal('hfVehicles'), leaseAmount: fxVal('hfLease'), leasePeriod: fxVal('hfPeriod'), cmName: fxVal('hfCm'), cmMobile: fxVal('hfCmMobile'), tlName: fxVal('hfTl'), tlMobile: fxVal('hfTlMobile') }]);
+  }
+
+  function openDealerFix(id) {
+    const b = lastDealerBoard || {}, x = (b.list || []).find(d => d.id === id), o = b.opts || {};
+    if (!x || !x.at) return;
+    const split = v => String(v || '').split(',').map(t => t.trim()).filter(Boolean);
+    const product = /^Product\b/.test(x.reason), reason = product ? 'Product' : x.reason, points = product ? split((/\(([^)]*)\)/.exec(x.reason) || [])[1]) : [];
+    const groups = o.reasonGroups || {};
+    let h = '<div class="fix-sec"><h3>Latest visit · ' + shortDate(String(x.at).slice(0, 10)) + '</h3><div class="ul-grid">' +
+      fixIn('dfMet', 'Person met', x.metName) + fixIn('dfMetMobile', 'Their mobile' + optMuted, x.metMobile, 'inputmode="numeric"') +
+      fixTicks('dfDeals', 'Deals in', o.dealsIn || [], split(x.dealsIn)) +
+      fixIn('dfBrands', 'Brands sold' + optMuted, x.brands) + fixIn('dfUnits', 'Vehicles sold a month' + optMuted, x.units, 'inputmode="numeric"') +
+      fixIn('dfBiz', 'Business remarks' + optMuted, x.bizRemarks, '', true) +
+      fixSel('dfOutcome', 'Outcome', ['Interested', 'Not available', 'Not interested'], x.outcome, 'onchange="fixOutcome()"') + '<div></div>' +
+      '<div class="ul-wide" id="dfYes"><div class="ul-grid">' + fixTicks('dfProducts', 'Interested in', o.products || [], split(x.products)) +
+        fixIn('dfOrderBy', 'Order expected on', x.orderBy, 'type="date"') + fixIn('dfFollowYes', 'Follow up on', x.outcome === 'Interested' ? x.followUp : '', 'type="date"') + '</div></div>' +
+      '<div class="ul-wide" id="dfAway"><div class="ul-grid">' + fixSel('dfAwayReason', 'Why the dealer could not be met', o.away || [], x.outcome === 'Not available' ? x.reason : '') +
+        fixIn('dfFollowAway', 'Visit again on', x.outcome === 'Not available' ? x.followUp : '', 'type="date"') + '</div></div>' +
+      '<div class="ul-wide" id="dfNo"><div class="ul-grid"><div><label for="dfReason">Why not interested</label><select id="dfReason" onchange="fixOutcome()"><option value=""></option>' +
+        Object.keys(groups).map(g => '<optgroup label="' + esc(g) + '">' + groups[g].map(r => '<option' + (r === reason ? ' selected' : '') + '>' + esc(r) + '</option>').join('') + '</optgroup>').join('') + '</select></div><div></div>' +
+        '<div class="ul-wide" id="dfPointsBox"><div class="ul-grid">' + fixTicks('dfPoints', 'What is the product problem', o.points || [], points) + '</div></div></div></div>' +
+      '<div class="ul-wide"><label for="dfRemarks">Remarks</label><textarea id="dfRemarks" rows="3">' + esc(x.remarks) + '</textarea></div></div>' +
+      '<button type="button" class="ul-go" data-id="' + esc(id) + '" onclick="saveDealerFix(this)">Save visit correction</button></div>';
+    const orders = (b.orders || []).filter(r => r.dealerId === id);
+    if (orders.length) h += '<div class="fix-sec"><h3>Orders</h3>' + orders.map((r, i) => '<p class="muted" style="margin:12px 0 0;font-size:13px"><b>' + esc(r.type) + '</b> · ' + shortDate(String(r.at).slice(0, 10)) + ' · by ' + esc(r.by) + ' · ₹' + Number(r.amount).toLocaleString('en-IN') + '</p>' +
+      '<div class="ul-grid">' + fixIn('doR' + i, 'Ranger quantity', r.ranger, 'inputmode="numeric"') + fixIn('doV' + i, 'Viper quantity', r.viper, 'inputmode="numeric"') +
+      fixIn('doA' + i, 'Advance (₹)' + optMuted, r.advance || '', 'inputmode="numeric"') + fixSel('doP' + i, 'Payment mode', o.payModes || [], r.payMode) +
+      fixIn('doD' + i, 'Delivery by' + optMuted, r.deliverBy, 'type="date"') + fixIn('doN' + i, 'Remarks' + optMuted, r.remarks) + '</div>' +
+      '<button type="button" class="ul-go" data-id="' + esc(r.id) + '" data-i="' + i + '" onclick="saveOrderFix(this)">Save order correction</button>' +
+      '<button type="button" class="fix-del" data-id="' + esc(r.id) + '" onclick="fixSure(this, \'dealerOrderCorrect\', [this.dataset.id, { cancel: true }])">Cancel this order</button>').join('') + '</div>';
+    if (x.onboardedAt && x.onb) h += '<div class="fix-sec"><h3>Onboarding details · ' + shortDate(String(x.onboardedAt).slice(0, 10)) + '</h3><div class="ul-grid">' +
+      fixIn('obShop', 'Shop name', x.shopName) + fixIn('obGstName', 'GST name', x.gstName) + fixIn('obGstin', 'GST number (GSTIN)', x.gstin, 'maxlength="15" style="text-transform:uppercase"') +
+      fixIn('obOwner', 'Owner name', x.onb.ownerName) + fixIn('obMobile', 'Owner mobile', x.onb.mobile, 'inputmode="numeric"') + fixIn('obEmail', 'Owner email ID', x.onb.email) +
+      fixIn('obAddress', 'Shop address', x.onb.address, '', true) + '</div>' +
+      '<p class="muted" style="font-size:12px;margin:10px 0 0">Bank details and document photos are not shown here. Correct those in the Dealer Onboarding tab of the sheet, or ask the executive to open Onboarding in the app again.</p>' +
+      '<button type="button" class="ul-go" data-id="' + esc(id) + '" onclick="saveOnboardFix(this)">Save onboarding correction</button></div>';
+    fixOpen('Correct dealer: ' + x.name, [x.city, x.ownerName ? 'with ' + x.ownerName : ''].filter(Boolean).join(' · ') + '. The dealer\'s own name, phone and who it is assigned to are in the Dealers tab of the sheet.', h);
+    fixOutcome();
+  }
+  // Shows only the fields of the chosen outcome (and the product ticks only for the Product reason)
+  function fixOutcome() {
+    const out = fxVal('dfOutcome');
+    show('dfYes', out === 'Interested'); show('dfAway', out === 'Not available'); show('dfNo', out === 'Not interested');
+    show('dfPointsBox', fxVal('dfReason') === 'Product');
+  }
+  function saveDealerFix(btn) {
+    const out = fxVal('dfOutcome');
+    fixSave(btn, 'dealerCorrect', [{ dealerId: btn.dataset.id, metName: fxVal('dfMet'), metMobile: fxVal('dfMetMobile'), dealsIn: fixTicked('dfDeals'), brands: fxVal('dfBrands'), units: fxVal('dfUnits'),
+      bizRemarks: fxVal('dfBiz'), outcome: out, products: fixTicked('dfProducts'), orderBy: out === 'Interested' ? fxVal('dfOrderBy') : '',
+      followUp: out === 'Interested' ? fxVal('dfFollowYes') : out === 'Not available' ? fxVal('dfFollowAway') : '',
+      reason: out === 'Not available' ? fxVal('dfAwayReason') : fxVal('dfReason'), points: fixTicked('dfPoints'), remarks: fxVal('dfRemarks') }]);
+  }
+  function saveOrderFix(btn) {
+    const i = btn.dataset.i;
+    fixSave(btn, 'dealerOrderCorrect', [btn.dataset.id, { ranger: fxVal('doR' + i), viper: fxVal('doV' + i), advance: fxVal('doA' + i), payMode: fxVal('doP' + i), deliverBy: fxVal('doD' + i), remarks: fxVal('doN' + i) }]);
+  }
+  function saveOnboardFix(btn) {
+    fixSave(btn, 'dealerOnboardCorrect', [btn.dataset.id, { shopName: fxVal('obShop'), gstName: fxVal('obGstName'), gstin: fxVal('obGstin').toUpperCase().replace(/\s/g, ''), ownerName: fxVal('obOwner'),
+      mobile: fxVal('obMobile'), email: fxVal('obEmail'), address: fxVal('obAddress') }]);
+  }
+
   // Scooter dealers: who each dealer is mapped to (a home within 15 km, one executive per dealer) and what the executive recorded there
   function renderDealers(b) {
     b = b || { list: [], noHome: [], radiusKm: 15 };
+    lastDealerBoard = b;
     const list = b.list || [], sub = t => t ? '<span class="sub muted" style="font-weight:500">' + esc(t) + '</span>' : '';
     const money = n => '₹' + Number(n || 0).toLocaleString('en-IN');
     const qty = x => [x.ranger ? x.ranger + ' Ranger' : '', x.viper ? x.viper + ' Viper' : ''].filter(Boolean).join(' + ');
@@ -2993,7 +3121,7 @@ table, td, th, .tgt, .value { font-variant-numeric: tabular-nums; }
     const rank = x => ({ 'Ordered': 0, 'Interested': 1, 'Not available': 2, 'Not interested': 3 })[status(x)];
     const rows = list.slice().sort((a, c) => (rank(a) === undefined ? 4 : rank(a)) - (rank(c) === undefined ? 4 : rank(c)) || String(c.at).localeCompare(String(a.at)) || String(a.ownerName).localeCompare(String(c.ownerName)));
     document.getElementById('dealerTable').innerHTML =
-      '<tr><th>Dealer</th><th>Sales executive</th><th>Status</th><th>Deals in</th><th>Business</th><th>Outcome</th><th>Orders</th><th>Visited</th></tr>' +
+      '<tr><th>Dealer</th><th>Sales executive</th><th>Status</th><th>Deals in</th><th>Business</th><th>Outcome</th><th>Orders</th><th>Visited</th>' + (b.canCorrect ? '<th></th>' : '') + '</tr>' +
       rows.map(x => { const s = status(x), late = !x.orders && x.outcome !== 'Not interested' && next(x) && next(x) < today;
         return '<tr><td><b>' + (x.map ? '<a href="' + esc(x.map) + '" target="_blank" rel="noopener">' + esc(x.name) + '</a>' : esc(x.name)) + '</b>' + sub([x.city, x.phone].filter(Boolean).join(' · ')) + '</td>' +
         '<td>' + (x.owner ? esc(x.ownerName) + sub((x.km !== null && x.km !== '' && x.km != null ? x.km + ' km from home' : '') + (x.manual ? ' · assigned by hand' : '')) : '<span class="muted">' + (x.hasPos ? 'Nobody within ' + b.radiusKm + ' km' : 'No map position') + '</span>') + '</td>' +
@@ -3004,16 +3132,18 @@ table, td, th, .tgt, .value { font-variant-numeric: tabular-nums; }
           : x.outcome === 'Not available' ? x.reason + (x.followUp ? ' · visit again ' + shortDate(x.followUp) : '')
           : (x.reasonCat && x.reasonCat !== 'Product' && x.reason ? x.reasonCat + ': ' : '') + x.reason) + sub(x.remarks) + '</td>' +
         '<td>' + (x.orders ? '<b>' + esc(qty(x)) + '</b>' + sub(x.orders + (x.orders > 1 ? ' orders' : ' order') + ' · ' + money(x.orderAmount) + ' · last ' + shortDate(String(x.lastOrder).slice(0, 10))) : '') + '</td>' +
-        '<td>' + (x.at ? shortDate(String(x.at).slice(0, 10)) + sub((x.metName ? 'met ' + x.metName + (x.metMobile ? ' · ' + x.metMobile : '') : '') + (x.farM !== '' && x.farM != null && x.farM > 500 ? ' · saved ' + (x.farM / 1000).toFixed(1) + ' km from the shop' : '')) : '') + '</td></tr>'; }).join('');
+        '<td>' + (x.at ? shortDate(String(x.at).slice(0, 10)) + sub((x.metName ? 'met ' + x.metName + (x.metMobile ? ' · ' + x.metMobile : '') : '') + (x.farM !== '' && x.farM != null && x.farM > 500 ? ' · saved ' + (x.farM / 1000).toFixed(1) + ' km from the shop' : '')) : '') + '</td>' +
+        (b.canCorrect ? '<td>' + (x.at ? '<button type="button" class="fix-btn" data-id="' + esc(x.id) + '" onclick="openDealerFix(this.dataset.id)">✏️ Correct</button>' : '') + '</td>' : '') + '</tr>'; }).join('');
   }
 
   // EV rental / leasing hubs: where they are (map link), how many vehicles they lease out and what a rider pays them
   const LEASE_WORD = { Daily: 'day', Weekly: 'week', Monthly: 'month' };
   function renderRentalHubs(all) {
-    const list = all.filter(h => h.type === 'EV rental').sort((a, b) => (Number(b.fleet) || 0) - (Number(a.fleet) || 0));
+    const list = all.filter(h => h.type === 'EV rental' && h.active !== false).sort((a, b) => (Number(b.fleet) || 0) - (Number(a.fleet) || 0));
     const inr = n => '₹' + Number(n).toLocaleString('en-IN');
     const sub = t => t ? '<span class="sub muted" style="font-weight:500">' + esc(t) + '</span>' : '';
-    const ok = v => v !== '' && v != null;
+    const ok = v => v !== '' && v != null, can = !!(rawData && rawData.viewer && rawData.viewer.role === 'manager');
+    lastRentalHubs = list;
     const stat = (label, value, note) => '<div class="stat"><span>' + label + '</span><b>' + value + '</b>' + (note ? '<small>' + note + '</small>' : '') + '</div>';
     const fleet = list.reduce((t, h) => t + (Number(h.fleet) || 0), 0), month = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 7);
     const leases = list.filter(h => ok(h.leaseMonthly)).map(h => Number(h.leaseMonthly) || 0), companies = {};
@@ -3031,7 +3161,7 @@ table, td, th, .tgt, .value { font-variant-numeric: tabular-nums; }
         '<tr class="total"><td>Total</td><td>' + list.length + '</td><td>' + Object.keys(companies).length + '</td><td>' + fleet.toLocaleString('en-IN') + '</td><td></td></tr>'
         : '<tr><td colspan="5" class="muted">No rental / leasing hub onboarded yet.</td></tr>');
     document.getElementById('rentalTable').innerHTML =
-      '<tr><th>Company</th><th>Hub</th><th>Vehicles leased out</th><th>Lease a rider pays</th><th>≈ per month</th><th>Contact</th><th>Onboarded</th><th>Latitude, longitude</th></tr>' +
+      '<tr><th>Company</th><th>Hub</th><th>Vehicles leased out</th><th>Lease a rider pays</th><th>≈ per month</th><th>Contact</th><th>Onboarded</th><th>Latitude, longitude</th>' + (can ? '<th></th>' : '') + '</tr>' +
       (list.length ? list.map(h => '<tr><td><b>' + esc(h.platform) + '</b>' + sub(h.vehicles) + '</td>' +
           '<td>' + esc(h.name) + sub([h.area, h.city].filter(Boolean).join(' · ')) + '</td>' +
           '<td>' + (ok(h.fleet) ? Number(h.fleet).toLocaleString('en-IN') : '–') + '</td>' +
@@ -3039,9 +3169,10 @@ table, td, th, .tgt, .value { font-variant-numeric: tabular-nums; }
           '<td>' + (ok(h.leaseMonthly) ? inr(h.leaseMonthly) : '–') + '</td>' +
           '<td>' + esc(h.cmName) + sub(h.cmMobile) + (h.tlName ? sub(h.tlName + ' · ' + h.tlMobile) : '') + '</td>' +
           '<td>' + shortDate(h.onboardedOn) + sub(h.by) + '</td>' +
-          '<td>' + (ok(h.lat) && ok(h.lng) ? '<a href="https://maps.google.com/?q=' + esc(h.lat + ',' + h.lng) + '" target="_blank" rel="noopener">📍 ' + esc(Number(h.lat).toFixed(6) + ', ' + Number(h.lng).toFixed(6)) + '</a>' : '–') + '</td></tr>').join('') +
+          '<td>' + (ok(h.lat) && ok(h.lng) ? '<a href="https://maps.google.com/?q=' + esc(h.lat + ',' + h.lng) + '" target="_blank" rel="noopener">📍 ' + esc(Number(h.lat).toFixed(6) + ', ' + Number(h.lng).toFixed(6)) + '</a>' : '–') + '</td>' +
+          (can ? '<td><button type="button" class="fix-btn" data-id="' + esc(h.id) + '" onclick="openHubFix(this.dataset.id)">✏️ Correct</button></td>' : '') + '</tr>').join('') +
           '<tr class="total"><td>' + list.length + ' hub' + (list.length === 1 ? '' : 's') + '</td><td></td><td>' +
-          list.reduce((s, h) => s + (Number(h.fleet) || 0), 0).toLocaleString('en-IN') + '</td><td></td><td></td><td></td><td></td><td></td></tr>'
+          list.reduce((s, h) => s + (Number(h.fleet) || 0), 0).toLocaleString('en-IN') + '</td><td></td><td></td><td></td><td></td><td></td>' + (can ? '<td></td>' : '') + '</tr>'
         : '<tr><td colspan="8" class="muted">No rental / leasing hub onboarded yet. In the app: Check in → EV Rental → Onboard a new rental / leasing hub.</td></tr>');
   }
 
