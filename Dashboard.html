@@ -90,6 +90,12 @@
     .stats { font-size: 12px; color: var(--text); margin-top: 3px; }
     .loans { margin: 4px 0 0; padding-left: 16px; font-size: 12px; color: var(--muted); }
     .kpi { background: var(--card); border-radius: 16px; padding: 12px 14px; border: 1px solid var(--line); }
+    .stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 10px; margin-bottom: 16px; }
+    .stat { background: var(--card); border-radius: 14px; padding: 10px 12px; box-shadow: var(--shadow); }
+    .stat span { display: block; color: var(--muted); font-size: 12px; }
+    .stat b { display: block; font-size: 22px; font-weight: 800; margin-top: 2px; }
+    .stat small { display: block; color: var(--muted); font-size: 11px; }
+    .stat.warn b { color: #ba0517; }
     .kpi .label { color: var(--muted); font-size: 13px; }
     .kpi .value { font-size: 26px; font-weight: 800; margin-top: 2px; }
     .kpi.hot .value { color: var(--accent); }
@@ -544,6 +550,8 @@ table, td, th, .tgt, .value { font-variant-numeric: tabular-nums; }
         <a href="#deliveries" data-page="deliveries"><span>🚚</span>Deliveries <em class="nav-badge hidden" id="navDelBadge"></em></a>
         <a href="#emi" data-page="emi"><span>💳</span>EMI collection <em class="nav-badge hidden" id="navEmiBadge"></em></a>
         <a href="#hubs" data-page="hubs"><span>🏬</span>Hubs &amp; platforms</a>
+        <a href="#leasing" data-page="leasing"><span>🔋</span>Leasing partner hubs</a>
+        <a href="#dealers" data-page="dealers"><span>🛵</span>Scooter dealers <em class="nav-badge hidden" id="navDlrBadge"></em></a>
         <a href="#leads" data-page="leads"><span>🎯</span>Leads <em class="nav-badge hidden" id="navLeadBadge"></em></a>
         <!-- The month's leads and visits for the region heads' review: a separate page (needs a claude.ai login and to be shared with the person) -->
         <a href="https://claude.ai/artifact/JAQREbAsqzeX4pwXLF8SPZ" target="_blank" rel="noopener" data-page="leadmon"><span>📊</span>Lead monitor ↗</a>
@@ -708,19 +716,6 @@ table, td, th, .tgt, .value { font-variant-numeric: tabular-nums; }
             <div class="card"><div class="card-h"><h2>Platform table</h2></div><div style="overflow-x:auto"><table class="rt sortable" id="platformTable"></table></div></div>
           </div>
           <div class="card">
-            <div class="card-h"><h2>🛵 EV rental / leasing hubs</h2><input class="search" placeholder="Search company, area, executive…" oninput="filterTable('rentalTable', this.value)"></div>
-            <p class="hint">Companies that lease EVs to riders, onboarded by the sales executives in the app (Check in → EV Rental → Onboard a new rental / leasing hub).
-              The location is the executive's phone position at that check-in. Every hub onboarded so far, not only this period.</p>
-            <div style="overflow-x:auto"><table class="rt lt sortable" id="rentalTable"></table></div>
-          </div>
-          <div class="card">
-            <div class="card-h"><h2>🛵 Scooter dealers: Ranger &amp; Viper pitch</h2><input class="search" placeholder="Search dealer, city, executive…" oninput="filterTable('dealerTable', this.value)"></div>
-            <p class="hint" id="dealerHint"></p>
-            <div style="overflow-x:auto"><table class="rt lt sortable" id="dealerExecTable"></table></div>
-            <div id="dealerReasons" style="margin-top:14px"></div>
-            <div style="overflow-x:auto;max-height:560px;overflow-y:auto;margin-top:14px"><table class="rt lt sortable" id="dealerTable"></table></div>
-          </div>
-          <div class="card">
             <div class="card-h"><h2>Top hubs</h2><input class="search" placeholder="Search hubs…" oninput="filterTable('hubTable', this.value)"></div>
             <p class="hint">Most visited hubs in this period.</p>
             <div style="overflow-x:auto"><table class="rt sortable" id="hubTable"></table></div>
@@ -728,6 +723,43 @@ table, td, th, .tgt, .value { font-variant-numeric: tabular-nums; }
         </div>
 
         <!-- ===== Leads: every test ride, from interest to sale ===== -->
+        <!-- ===== Leasing partner hubs (EV rental / leasing companies onboarded from the app) ===== -->
+        <div class="page" data-page="leasing">
+          <div class="stats" id="rentalStats"></div>
+          <div class="card">
+            <div class="card-h"><h2>Onboarding by sales executive</h2></div>
+            <div style="overflow-x:auto"><table class="rt lt sortable" id="rentalExecTable"></table></div>
+          </div>
+          <div class="card">
+            <div class="card-h"><h2>🛵 Leasing partner hubs</h2><input class="search" placeholder="Search company, area, executive…" oninput="filterTable('rentalTable', this.value)"></div>
+            <p class="hint">Companies that lease EVs to riders, onboarded by the sales executives in the app (Check in → EV Rental → Onboard a new rental / leasing hub).
+              The location is the executive's phone position at that check-in. Every hub onboarded so far, not only this period.</p>
+            <div style="overflow-x:auto"><table class="rt lt sortable" id="rentalTable"></table></div>
+          </div>
+        </div>
+
+        <!-- ===== Scooter dealers: progress of the Ranger & Viper dealer pitch ===== -->
+        <div class="page" data-page="dealers">
+          <div class="stats" id="dealerStats"></div>
+          <div class="card">
+            <div class="card-h"><h2>Progress by sales executive</h2></div>
+            <p class="hint" id="dealerHint"></p>
+            <div style="overflow-x:auto"><table class="rt lt sortable" id="dealerExecTable"></table></div>
+          </div>
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-h"><h2>⏰ Follow-ups and orders due</h2></div>
+              <p class="hint">Dealers whose follow-up or expected order date has passed or falls in the next 7 days. Earliest first.</p>
+              <div style="overflow-x:auto;max-height:420px;overflow-y:auto"><table class="rt lt" id="dealerDueTable"></table></div>
+            </div>
+            <div class="card"><div id="dealerReasons"></div></div>
+          </div>
+          <div class="card">
+            <div class="card-h"><h2>🛵 All scooter dealers</h2><input class="search" placeholder="Search dealer, city, executive…" oninput="filterTable('dealerTable', this.value)"></div>
+            <div style="overflow-x:auto;max-height:640px;overflow-y:auto"><table class="rt lt sortable" id="dealerTable"></table></div>
+          </div>
+        </div>
+
         <div class="page" data-page="leads">
           <div class="kpis" id="leadKpis"></div>
           <div class="grid-2">
@@ -2451,7 +2483,7 @@ table, td, th, .tgt, .value { font-variant-numeric: tabular-nums; }
 
   // ----- Website shell: pages in the sidebar, drawer on phones -----
   const PAGE_TITLES = { overview: 'Overview', team: 'Team performance', visits: 'Visits & map', sales: 'Sales & UPI Autopay',
-    deliveries: 'Deliveries', emi: 'EMI collection', hubs: 'Hubs & platforms', leads: 'Leads', corp: 'Corporate CRM', crmdetail: 'Corporate CRM', accounts: 'Accounts & regions', homes: 'Home addresses', ecycles: 'E-cycles', learning: 'Learning hub' };
+    deliveries: 'Deliveries', emi: 'EMI collection', hubs: 'Hubs & platforms', leasing: 'Leasing partner hubs', dealers: 'Scooter dealers', leads: 'Leads', corp: 'Corporate CRM', crmdetail: 'Corporate CRM', accounts: 'Accounts & regions', homes: 'Home addresses', ecycles: 'E-cycles', learning: 'Learning hub' };
   function showPage(name) {
     if (!PAGE_TITLES[name]) name = 'overview';
     document.querySelectorAll('.page').forEach(p => p.classList.toggle('on', p.dataset.page === name));
@@ -2930,10 +2962,30 @@ table, td, th, .tgt, .value { font-variant-numeric: tabular-nums; }
       (keys.length ? keys.map(k => { const e = by[k]; K.forEach(q => { tot[q] += e[q]; });
         return '<tr><td><b>' + esc(e.name) + '</b>' + sub(k) + '</td>' + cells(e) + '</tr>'; }).join('') + '<tr class="total"><td>Total</td>' + cells(tot) + '</tr>'
         : '<tr><td colspan="10" class="muted">The Dealers tab is empty.</td></tr>');
+    // Tiles: the funnel from mapped to ordered
+    const stat = (label, value, note, warn) => '<div class="stat' + (warn ? ' warn' : '') + '"><span>' + label + '</span><b>' + value + '</b>' + (note ? '<small>' + note + '</small>' : '') + '</div>';
+    const pct = (a, c) => c ? Math.round(a * 100 / c) + '% of ' + c : '';
+    const day = n => new Date(Date.now() - new Date().getTimezoneOffset() * 60000 + n * 86400000).toISOString().slice(0, 10);
+    const nextOf = x => [x.orderBy, x.followUp].filter(Boolean).sort()[0] || '';
+    const open = list.filter(x => !x.orders && (x.outcome === 'Interested' || x.outcome === 'Not available') && nextOf(x));
+    const overdue = open.filter(x => nextOf(x) < day(0));
+    document.getElementById('dealerStats').innerHTML = stat('Dealers', list.length, free.length ? free.length + ' with no executive' : '') +
+      stat('Visited', tot.seen, pct(tot.seen, list.length)) + stat('To follow up', tot.follow, 'interested or owner away') +
+      stat('Follow-ups overdue', overdue.length, overdue.length ? 'date has passed' : 'none', overdue.length) +
+      stat('Onboarded', tot.onb, pct(tot.onb, tot.seen)) + stat('Dealers ordered', tot.won, pct(tot.won, tot.seen)) +
+      stat('Units ordered', tot.units, '') + stat('Order value', money(tot.value), '') + stat('Not interested', tot.no, pct(tot.no, tot.seen));
+    const badge = document.getElementById('navDlrBadge');
+    badge.textContent = overdue.length; badge.classList.toggle('hidden', !overdue.length);
+    const due = open.filter(x => nextOf(x) <= day(7)).sort((a, c) => nextOf(a).localeCompare(nextOf(c)));
+    document.getElementById('dealerDueTable').innerHTML = '<tr><th>Due</th><th>Dealer</th><th>Sales executive</th><th>What is due</th></tr>' +
+      (due.length ? due.map(x => '<tr><td>' + (nextOf(x) < day(0) ? '<b style="color:#ba0517">' + shortDate(nextOf(x)) + '</b>' + sub('overdue') : '<b>' + shortDate(nextOf(x)) + '</b>') + '</td>' +
+        '<td><b>' + esc(x.name) + '</b>' + sub([x.city, x.phone].filter(Boolean).join(' · ')) + '</td><td>' + esc(x.ownerName || '') + '</td>' +
+        '<td>' + esc(x.outcome === 'Not available' ? 'Visit again: ' + (x.reason || 'owner not available') : x.orderBy && x.orderBy === nextOf(x) ? 'Order expected' + (x.products ? ': ' + x.products : '') : 'Follow up for the order' + (x.products ? ': ' + x.products : '')) + sub(x.remarks) + '</td></tr>').join('')
+        : '<tr><td colspan="4" class="muted">Nothing is due in the next 7 days.</td></tr>');
     // Why dealers say no, by category (Product, Commercial, Brand, Demand, Capacity, Service, Shop)
     const noes = list.filter(x => status(x) === 'Not interested'), cat = {};
     noes.forEach(x => { const c = x.reasonCat || 'Other'; (cat[c] || (cat[c] = { n: 0, why: {} })).n++; const r = String(x.reason || 'Not recorded'); cat[c].why[r] = (cat[c].why[r] || 0) + 1; });
-    document.getElementById('dealerReasons').innerHTML = '<h3 style="margin:0 0 8px;font-size:15px">Why dealers are not interested</h3>' +
+    document.getElementById('dealerReasons').innerHTML = '<h3 style="margin:0 0 10px;font-size:16px">Why dealers are not interested</h3>' +
       (Object.keys(cat).sort((a, c) => cat[c].n - cat[a].n).map(c => hbar('<b>' + esc(c) + '</b>', cat[c].n, Math.max(noes.length, 1), '',
         esc(Object.keys(cat[c].why).sort((a, d) => cat[c].why[d] - cat[c].why[a]).map(r => r + ' ' + cat[c].why[r]).join(' · ')))).join('') || '<p class="muted">No dealer has said no yet.</p>');
     const today = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
@@ -2962,6 +3014,22 @@ table, td, th, .tgt, .value { font-variant-numeric: tabular-nums; }
     const inr = n => '₹' + Number(n).toLocaleString('en-IN');
     const sub = t => t ? '<span class="sub muted" style="font-weight:500">' + esc(t) + '</span>' : '';
     const ok = v => v !== '' && v != null;
+    const stat = (label, value, note) => '<div class="stat"><span>' + label + '</span><b>' + value + '</b>' + (note ? '<small>' + note + '</small>' : '') + '</div>';
+    const fleet = list.reduce((t, h) => t + (Number(h.fleet) || 0), 0), month = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 7);
+    const leases = list.filter(h => ok(h.leaseMonthly)).map(h => Number(h.leaseMonthly) || 0), companies = {};
+    list.forEach(h => { companies[String(h.platform || '').trim().toLowerCase()] = 1; });
+    document.getElementById('rentalStats').innerHTML = stat('Hubs onboarded', list.length, '') + stat('Leasing companies', Object.keys(companies).length, '') +
+      stat('Vehicles leased out', fleet.toLocaleString('en-IN'), 'as told by the hubs') +
+      stat('Average lease', leases.length ? inr(Math.round(leases.reduce((a, c) => a + c, 0) / leases.length)) : '–', 'a rider pays per month') +
+      stat('Onboarded this month', list.filter(h => String(h.onboardedOn || '').slice(0, 7) === month).length, '');
+    const by = {};
+    list.forEach(h => { const k = h.by || 'Not recorded', e = by[k] || (by[k] = { n: 0, fleet: 0, co: {}, last: '' });
+      e.n++; e.fleet += Number(h.fleet) || 0; e.co[h.platform] = 1; if (String(h.onboardedOn || '') > e.last) e.last = String(h.onboardedOn); });
+    document.getElementById('rentalExecTable').innerHTML = '<tr><th>Sales executive</th><th>Hubs onboarded</th><th>Companies</th><th>Vehicles leased out</th><th>Last onboarded</th></tr>' +
+      (list.length ? Object.keys(by).sort((a, c) => by[c].n - by[a].n).map(k => '<tr><td><b>' + esc(k) + '</b></td><td>' + by[k].n + '</td><td>' + esc(Object.keys(by[k].co).filter(Boolean).join(', ')) +
+        '</td><td>' + by[k].fleet.toLocaleString('en-IN') + '</td><td>' + (by[k].last ? shortDate(by[k].last.slice(0, 10)) : '') + '</td></tr>').join('') +
+        '<tr class="total"><td>Total</td><td>' + list.length + '</td><td>' + Object.keys(companies).length + '</td><td>' + fleet.toLocaleString('en-IN') + '</td><td></td></tr>'
+        : '<tr><td colspan="5" class="muted">No rental / leasing hub onboarded yet.</td></tr>');
     document.getElementById('rentalTable').innerHTML =
       '<tr><th>Company</th><th>Hub</th><th>Vehicles leased out</th><th>Lease a rider pays</th><th>≈ per month</th><th>Contact</th><th>Onboarded</th><th>Latitude, longitude</th></tr>' +
       (list.length ? list.map(h => '<tr><td><b>' + esc(h.platform) + '</b>' + sub(h.vehicles) + '</td>' +
