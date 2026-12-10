@@ -2904,7 +2904,7 @@ table, td, th, .tgt, .value { font-variant-numeric: tabular-nums; }
     const free = list.filter(x => !x.owner);
     document.getElementById('dealerHint').innerHTML = 'Each dealer goes to a sales executive whose home is within ' + b.radiusKm +
       ' km, shared out evenly; once visited it stays with that executive (to give a dealer to someone else, type their email in the "Assigned To" column of the Dealers tab). In the app: Home → Scooter dealers near you. ' +
-      '<b>' + list.length + '</b> dealers, <b>' + free.length + '</b> with no executive within ' + b.radiusKm + ' km.' +
+      'Managers and regional heads see every dealer here and in the app. <b>' + list.length + '</b> dealers, <b>' + free.length + '</b> with no executive within ' + b.radiusKm + ' km.' +
       ((b.noHome || []).length ? ' No home location on record, so no dealers: ' + esc(b.noHome.join(', ')) + '.' : '');
     const by = {};
     list.forEach(x => {

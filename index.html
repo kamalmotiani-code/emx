@@ -1207,8 +1207,8 @@ table, td, th, .tgt, .value { font-variant-numeric: tabular-nums; }
     <!-- Scooter dealers mapped to this sales executive (within 15 km of home): visit and pitch Ranger and Viper -->
     <section id="dealerCard" class="card hidden" data-page="home">
       <div class="card-title"><span class="ct-ico">🛵</span><h2>Scooter dealers near you</h2></div>
-      <p class="muted" style="margin:0 0 10px">Visit the dealers mapped to you, note what they sell and pitch <b>Ranger</b> and <b>Viper</b>.</p>
-      <button type="button" class="big in" onclick="openDealers()">Open my dealer list</button>
+      <p class="muted" style="margin:0 0 10px" id="dealerCardTxt">Visit the dealers mapped to you, note what they sell and pitch <b>Ranger</b> and <b>Viper</b>.</p>
+      <button type="button" class="big in" id="dealerCardBtn" onclick="openDealers()">Open my dealer list</button>
     </section>
 
     <section id="checkInCard" class="card hidden" data-page="home">
@@ -1524,6 +1524,7 @@ table, td, th, .tgt, .value { font-variant-numeric: tabular-nums; }
         <p class="muted" id="dlrHint">Dealers near your home. Visit each one, note what they sell and pitch Ranger and Viper.</p></div>
       <div class="lead-stats" id="dlrStats"></div>
       <input id="dlrSearch" class="lead-search" type="search" autocomplete="off" placeholder="Search: dealer, area or phone" oninput="dlrForm = null; renderDealers()">
+      <select id="dlrExec" class="hidden" style="margin-top:10px" onchange="dlrForm = null; renderDealers()"></select>
       <div class="chips" id="dlrFilter" style="margin:10px 0 4px"></div>
       <div id="dlrList"></div>
     </section>
@@ -2133,6 +2134,10 @@ table, td, th, .tgt, .value { font-variant-numeric: tabular-nums; }
     show('leadsPage', true);
     show('dealersPage', true);
     show('dealerCard', true);
+    if (state.role !== 'exec') {   // managers and regional heads see the whole team's dealers
+      document.getElementById('dealerCardTxt').innerHTML = 'Every scooter dealer, the sales executive it is mapped to and the result of the <b>Ranger</b> and <b>Viper</b> pitch.';
+      document.getElementById('dealerCardBtn').textContent = 'Open the dealer list';
+    }
     const crmOn = state.isManager || head;   // corporate CRM: managers and regional heads only
     document.body.classList.toggle('crm-on', crmOn);
     show('corpPage', crmOn);
@@ -2298,7 +2303,7 @@ table, td, th, .tgt, .value { font-variant-numeric: tabular-nums; }
   function closeProfile() { show('profileMenu', false); }
   // ----- Check for updates (profile menu). version.json on GitHub Pages names the newest screens and the newest Android app;
   // SCREENS_VERSION is what this page is. Bump both together whenever the screens are published. -----
-  const SCREENS_VERSION = 122, VERSION_URL = 'https://kamalmotiani-code.github.io/emx/version.json';
+  const SCREENS_VERSION = 123, VERSION_URL = 'https://kamalmotiani-code.github.io/emx/version.json';
   function updateAdvice(latest, have, ua, canReload) { const m = /EMRocketApp\/(\d+(?:\.\d+)?)/.exec(String(ua || '')); if (m && latest && parseFloat(m[1]) < Number(latest.app)) return 'app'; return canReload && latest && Number(latest.screens) > have ? 'screens' : 'latest'; }
   async function checkForUpdate(btn) {
     const msg = document.getElementById('updMsg');
@@ -3858,16 +3863,31 @@ table, td, th, .tgt, .value { font-variant-numeric: tabular-nums; }
   function setDlrFilter(k) { dlrFilter = k; dlrForm = null; renderDealers(); }
   function renderDealers() {
     if (!dealers) return;
-    const all = dealers.dealers || [];
+    // Managers and regional heads see every dealer, and can narrow the list to one sales executive
+    const team = !!dealers.team, every = dealers.dealers || [], sel = document.getElementById('dlrExec');
+    show('dlrExec', team);
+    if (team) {
+      const cur = sel.value, by = {};
+      every.forEach(d => { const k = d.owner || '-'; (by[k] || (by[k] = { name: d.owner ? d.ownerName : 'Nobody within ' + dealers.radiusKm + ' km', n: 0 })).n++; });
+      sel.innerHTML = '<option value="">All sales executives (' + every.length + ' dealers)</option>' + Object.keys(by).sort((a, b) => (a === '-') - (b === '-') || by[a].name.localeCompare(by[b].name))
+        .map(k => '<option value="' + esc(k) + '">' + esc(by[k].name) + ' (' + by[k].n + ')</option>').join('');
+      sel.value = by[cur] ? cur : '';
+      document.getElementById('dlrHint').textContent = 'Every dealer on the list, the sales executive it is mapped to and what they recorded at the visit.';
+    }
+    const who = team ? sel.value : '';
+    const all = who ? every.filter(d => (d.owner || '-') === who) : every;
     const n = k => all.filter(DLR_FILTERS[k][1]).length;
-    document.getElementById('dlrStats').innerHTML = [[all.length, 'dealers for you'], [all.length - n('todo'), 'visited'], [n('yes'), 'interested']]
+    document.getElementById('dlrStats').innerHTML = [[all.length, team ? 'dealers' : 'dealers for you'], [all.length - n('todo'), 'visited'], [n('yes'), 'interested']]
       .map(x => '<div><b>' + x[0] + '</b><small>' + x[1] + '</small></div>').join('');
     document.getElementById('dlrFilter').innerHTML = Object.keys(DLR_FILTERS).map(k =>
       '<button type="button" class="' + (k === dlrFilter ? 'on' : '') + '" onclick="setDlrFilter(\'' + k + '\')">' + DLR_FILTERS[k][0] + ' (' + n(k) + ')</button>').join('') +
       '<button type="button" onclick="loadDealers()">🔄 Refresh</button>';
     const q = val('dlrSearch').toLowerCase();
-    const list = all.filter(q ? d => [d.name, d.city, d.phone, d.address, d.brands].join(' ').toLowerCase().indexOf(q) !== -1 : DLR_FILTERS[dlrFilter][1]);
-    document.getElementById('dlrList').innerHTML = list.length ? list.map(dealerCard).join('')
+    const list = all.filter(q ? d => [d.name, d.city, d.phone, d.address, d.brands, d.ownerName].join(' ').toLowerCase().indexOf(q) !== -1 : DLR_FILTERS[dlrFilter][1]);
+    const MAX = 60;   // a long list (the whole team's) is shown in part: search or pick an executive to narrow it
+    document.getElementById('dlrList').innerHTML = list.length ? list.slice(0, MAX).map(dealerCard).join('') +
+        (list.length > MAX ? '<p class="muted small center" style="margin:12px 0">Showing ' + MAX + ' of ' + list.length + '. Search or choose a sales executive to see the rest.</p>' : '')
+      : !every.length && team ? emptyState('🛵', 'No dealers yet', 'The Dealers tab of the sheet is empty.')
       : !all.length ? emptyState('🛵', 'No dealers mapped to you yet', dealers.home
           ? 'There is no dealer on the list within ' + dealers.radiusKm + ' km of your home. Your manager can assign dealers to you.'
           : 'Your home location is not on record, so no dealers are mapped to you. Please ask your manager.')
@@ -3879,7 +3899,8 @@ table, td, th, .tgt, .value { font-variant-numeric: tabular-nums; }
     const p = d.pitch, id = esc(d.id);
     const cls = !p ? '' : p.outcome === 'Interested' ? 's-won' : 's-closed';
     let h = '<div class="lead" id="dlr-' + id + '"><div class="lead-top"><div><div class="lead-name">' + esc(d.name) + '</div>' +
-      '<div class="muted">' + [esc(d.city), d.km !== null && d.km !== undefined ? d.km + ' km from your home' : ''].filter(Boolean).join(' · ') + '</div>' +
+      (dealers.team ? '<div class="muted">👤 ' + (d.owner ? esc(d.ownerName) + (d.mine ? ' (you)' : '') : 'Nobody within ' + dealers.radiusKm + ' km') + '</div>' : '') +
+      '<div class="muted">' + [esc(d.city), d.km !== null && d.km !== undefined ? d.km + ' km from ' + (d.mine || !dealers.team ? 'your' : 'their') + ' home' : ''].filter(Boolean).join(' · ') + '</div>' +
       '<div class="muted small">' + [esc(d.category), d.brands ? 'Brands: ' + esc(d.brands) : '', d.rating ? '★ ' + esc(d.rating) + (d.reviews ? ' (' + esc(d.reviews) + ')' : '') : ''].filter(Boolean).join(' · ') + '</div>' +
       (d.address ? '<div class="muted small">' + esc(d.address) + '</div>' : '') + '</div>' +
       '<span class="stage ' + cls + '">' + (p ? esc(p.outcome) : 'To visit') + '</span></div>';
@@ -3893,7 +3914,7 @@ table, td, th, .tgt, .value { font-variant-numeric: tabular-nums; }
     return h + '<div class="lead-acts">' +
       (d.phone ? '<button type="button" data-v="' + esc(d.phone) + '" onclick="location.href = \'tel:\' + this.dataset.v.replace(/[^0-9+]/g, \'\')">📞 Call</button>' : '') +
       (d.map ? '<button type="button" data-v="' + esc(d.map) + '" onclick="window.open(this.dataset.v, \'_blank\')">📍 Open in Maps</button>' : '') +
-      '<button type="button" class="go" data-id="' + id + '" onclick="openDealerForm(this.dataset.id)">' + (p ? '✏️ Update visit' : '📝 Record visit') + '</button></div></div>';
+      (d.mine || !dealers.team ? '<button type="button" class="go" data-id="' + id + '" onclick="openDealerForm(this.dataset.id)">' + (p ? '✏️ Update visit' : '📝 Record visit') + '</button>' : '') + '</div></div>';
   }
   function openDealerForm(id) {
     const d = dealers.dealers.find(x => x.id === id), p = (d && d.pitch) || {};
