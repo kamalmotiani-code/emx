@@ -1521,8 +1521,8 @@ table, td, th, .tgt, .value { font-variant-numeric: tabular-nums; }
     <!-- Scooter dealers: the shops mapped to this sales executive; what they deal in, then Interested / Not interested -->
     <section id="dealersPage" class="hidden" data-page="dealers">
       <div class="page-head"><h2>🛵 Scooter dealers</h2>
-        <p class="muted" id="dlrHint">Dealers near your home. Visit each one, note what they sell and pitch Ranger and Viper.</p></div>
-      <div class="lead-stats" id="dlrStats"></div>
+        <p class="muted" id="dlrHint">Dealers near your home. Visit each one, note what they sell and pitch Ranger and Viper. Follow up on the date you set, and place the dealer's orders here.</p></div>
+      <div class="lead-stats" id="dlrStats" style="grid-template-columns:repeat(4, 1fr)"></div>
       <input id="dlrSearch" class="lead-search" type="search" autocomplete="off" placeholder="Search: dealer, area or phone" oninput="dlrForm = null; renderDealers()">
       <select id="dlrExec" class="hidden" style="margin-top:10px" onchange="dlrForm = null; renderDealers()"></select>
       <div class="chips" id="dlrFilter" style="margin:10px 0 4px"></div>
@@ -2303,7 +2303,7 @@ table, td, th, .tgt, .value { font-variant-numeric: tabular-nums; }
   function closeProfile() { show('profileMenu', false); }
   // ----- Check for updates (profile menu). version.json on GitHub Pages names the newest screens and the newest Android app;
   // SCREENS_VERSION is what this page is. Bump both together whenever the screens are published. -----
-  const SCREENS_VERSION = 124, VERSION_URL = 'https://kamalmotiani-code.github.io/emx/version.json';
+  const SCREENS_VERSION = 125, VERSION_URL = 'https://kamalmotiani-code.github.io/emx/version.json';
   function updateAdvice(latest, have, ua, canReload) { const m = /EMRocketApp\/(\d+(?:\.\d+)?)/.exec(String(ua || '')); if (m && latest && parseFloat(m[1]) < Number(latest.app)) return 'app'; return canReload && latest && Number(latest.screens) > have ? 'screens' : 'latest'; }
   async function checkForUpdate(btn) {
     const msg = document.getElementById('updMsg');
@@ -3844,12 +3844,16 @@ table, td, th, .tgt, .value { font-variant-numeric: tabular-nums; }
   }
 
   // ----- Scooter dealers: the shops mapped to me (a home within 15 km); record a visit and the outcome -----
-  let dealers = null, dlrFilter = 'todo', dlrForm = null;   // dlrForm: { id, outcome, dealsIn: [], products: [] }
+  let dealers = null, dlrFilter = 'todo', dlrForm = null;   // dlrForm: { id, outcome, dealsIn: [], products: [], kind: 'order' for the order form }
   const DLR_FILTERS = {
     todo: ['To visit', d => !d.pitch],
-    yes: ['Interested', d => !!d.pitch && d.pitch.outcome === 'Interested'],
-    no: ['Not interested', d => !!d.pitch && d.pitch.outcome === 'Not interested']
+    follow: ['Follow up', d => !!d.pitch && !(d.orders || []).length && d.pitch.outcome !== 'Not interested'],
+    done: ['Ordered', d => (d.orders || []).length > 0],
+    no: ['Not interested', d => !!d.pitch && !(d.orders || []).length && d.pitch.outcome === 'Not interested']
   };
+  // The next date something is due at a dealer: the expected order date or the follow-up date, whichever comes first
+  const dlrNext = p => p ? [p.orderBy, p.followUp].filter(Boolean).sort()[0] || '' : '';
+  const dlrQty = o => [o.ranger ? o.ranger + ' Ranger' : '', o.viper ? o.viper + ' Viper' : ''].filter(Boolean).join(' + ');
   async function openDealers() {
     goPage('dealers');
     if (dealers) renderDealers(); else await loadDealers();
@@ -3877,13 +3881,14 @@ table, td, th, .tgt, .value { font-variant-numeric: tabular-nums; }
     const who = team ? sel.value : '';
     const all = who ? every.filter(d => (d.owner || '-') === who) : every;
     const n = k => all.filter(DLR_FILTERS[k][1]).length;
-    document.getElementById('dlrStats').innerHTML = [[all.length, team ? 'dealers' : 'dealers for you'], [all.length - n('todo'), 'visited'], [n('yes'), 'interested']]
+    document.getElementById('dlrStats').innerHTML = [[all.length, team ? 'dealers' : 'dealers for you'], [all.length - n('todo'), 'visited'], [n('follow'), 'to follow up'], [n('done'), 'ordered']]
       .map(x => '<div><b>' + x[0] + '</b><small>' + x[1] + '</small></div>').join('');
     document.getElementById('dlrFilter').innerHTML = Object.keys(DLR_FILTERS).map(k =>
       '<button type="button" class="' + (k === dlrFilter ? 'on' : '') + '" onclick="setDlrFilter(\'' + k + '\')">' + DLR_FILTERS[k][0] + ' (' + n(k) + ')</button>').join('') +
       '<button type="button" onclick="loadDealers()">🔄 Refresh</button>';
     const q = val('dlrSearch').toLowerCase();
     const list = all.filter(q ? d => [d.name, d.city, d.phone, d.address, d.brands, d.ownerName].join(' ').toLowerCase().indexOf(q) !== -1 : DLR_FILTERS[dlrFilter][1]);
+    if (!q && dlrFilter === 'follow') list.sort((a, b) => (dlrNext(a.pitch) || '9').localeCompare(dlrNext(b.pitch) || '9'));   // the earliest date first
     const MAX = 60;   // a long list (the whole team's) is shown in part: search or pick an executive to narrow it
     document.getElementById('dlrList').innerHTML = list.length ? list.slice(0, MAX).map(dealerCard).join('') +
         (list.length > MAX ? '<p class="muted small center" style="margin:12px 0">Showing ' + MAX + ' of ' + list.length + '. Search or choose a sales executive to see the rest.</p>' : '')
@@ -3896,39 +3901,55 @@ table, td, th, .tgt, .value { font-variant-numeric: tabular-nums; }
       : emptyState('📭', 'Nothing here yet', 'Dealers show up here once you record a visit.');
   }
   function dealerCard(d) {
-    const p = d.pitch, id = esc(d.id);
-    const cls = !p ? '' : p.outcome === 'Interested' ? 's-won' : 's-closed';
+    const p = d.pitch, id = esc(d.id), os = d.orders || [];
+    const stage = os.length ? 'Ordered' : p ? p.outcome : 'To visit';
+    const cls = os.length || stage === 'Interested' ? 's-won' : stage === 'Not available' ? 's-due' : stage === 'Not interested' ? 's-closed' : '';
     let h = '<div class="lead" id="dlr-' + id + '"><div class="lead-top"><div><div class="lead-name">' + esc(d.name) + '</div>' +
       (dealers.team ? '<div class="muted">👤 ' + (d.owner ? esc(d.ownerName) + (d.mine ? ' (you)' : '') : 'Nobody within ' + dealers.radiusKm + ' km') + '</div>' : '') +
       '<div class="muted">' + [esc(d.city), d.km !== null && d.km !== undefined ? d.km + ' km from ' + (d.mine || !dealers.team ? 'your' : 'their') + ' home' : ''].filter(Boolean).join(' · ') + '</div>' +
       '<div class="muted small">' + [esc(d.category), d.brands ? 'Brands: ' + esc(d.brands) : '', d.rating ? '★ ' + esc(d.rating) + (d.reviews ? ' (' + esc(d.reviews) + ')' : '') : ''].filter(Boolean).join(' · ') + '</div>' +
       (d.address ? '<div class="muted small">' + esc(d.address) + '</div>' : '') + '</div>' +
-      '<span class="stage ' + cls + '">' + (p ? esc(p.outcome) : 'To visit') + '</span></div>';
+      '<span class="stage ' + cls + '">' + esc(stage) + '</span></div>';
     if (p) {
-      h += '<div class="muted small" style="margin-top:6px">🗓️ Visited ' + shortDay(String(p.at || '').slice(0, 10)) + (p.metName ? ' · met ' + esc(p.metName) : '') + '<br>' +
-        '🏪 Deals in: ' + esc(p.dealsIn.join(', ')) + (p.brands ? ' · ' + esc(p.brands) : '') + (p.units !== '' ? ' · about ' + esc(p.units) + ' a month' : '') +
+      const next = dlrNext(p), late = !os.length && p.outcome !== 'Not interested' && next && next < todayYmd();
+      h += '<div class="muted small" style="margin-top:6px">🗓️ Visited ' + shortDay(String(p.at || '').slice(0, 10)) + (p.metName ? ' · met ' + esc(p.metName) : '') +
+        ((p.dealsIn || []).length ? '<br>🏪 Deals in: ' + esc(p.dealsIn.join(', ')) + (p.brands ? ' · ' + esc(p.brands) : '') + (p.units !== '' ? ' · about ' + esc(p.units) + ' a month' : '') : '') +
         (dealers.team && p.by ? '<br>🧑‍💼 Recorded by ' + esc(p.by) : '') +
-        (p.outcome === 'Interested' ? '<br>👍 ' + esc(p.products.join(' + ')) + (p.followUp ? ' · follow up ' + shortDay(p.followUp) : '')
-          : '<br>👎 ' + esc(p.reason)) + (p.remarks ? '<br>📝 ' + esc(p.remarks) : '') + '</div>';
+        (p.outcome === 'Interested' ? '<br>👍 ' + esc(p.products.join(' + ')) + (p.orderBy ? ' · order expected ' + shortDay(p.orderBy) : '') + (p.followUp ? ' · follow up ' + shortDay(p.followUp) : '')
+          : p.outcome === 'Not available' ? '<br>⏳ ' + esc(p.reason) + (p.followUp ? ' · visit again ' + shortDay(p.followUp) : '')
+          : '<br>👎 ' + (p.cat && p.cat !== 'Product' ? esc(p.cat) + ': ' : '') + esc(p.reason)) + (p.remarks ? '<br>📝 ' + esc(p.remarks) : '') +
+        (late ? '<br><b style="color:#b42318">⚠️ Follow-up was due ' + shortDay(next) + '</b>' : '') + '</div>';
     }
-    if (dlrForm && dlrForm.id === d.id) return h + dealerFormHtml(d) + '</div>';
+    if (os.length) {
+      const sum = k => os.reduce((a, o) => a + (Number(o[k]) || 0), 0);
+      h += '<div class="muted small" style="margin-top:6px">' + os.slice(-3).map(o => '🧾 ' + esc(o.type) + ' ' + shortDay(String(o.at || '').slice(0, 10)) + ': ' + dlrQty(o) + ' · ' + rupees(o.amount) +
+          (o.advance ? ' · advance ' + rupees(o.advance) : '')).join('<br>') +
+        (os.length > 1 ? '<br><b>' + os.length + ' orders so far: ' + dlrQty({ ranger: sum('ranger'), viper: sum('viper') }) + ' · ' + rupees(sum('amount')) + '</b>' : '') + '</div>';
+    }
+    if (dlrForm && dlrForm.id === d.id) return h + (dlrForm.kind === 'order' ? dealerOrderHtml(d) : dealerFormHtml(d)) + '</div>';
     return h + '<div class="lead-acts">' +
       (d.phone ? '<button type="button" data-v="' + esc(d.phone) + '" onclick="location.href = \'tel:\' + this.dataset.v.replace(/[^0-9+]/g, \'\')">📞 Call</button>' : '') +
       (d.map ? '<button type="button" data-v="' + esc(d.map) + '" onclick="window.open(this.dataset.v, \'_blank\')">📍 Open in Maps</button>' : '') +
-      '<button type="button" class="go" data-id="' + id + '" onclick="openDealerForm(this.dataset.id)">' + (p ? '✏️ Update visit' : '📝 Record visit') + '</button></div></div>';
+      '<button type="button" class="' + (p ? '' : 'go') + '" data-id="' + id + '" onclick="openDealerForm(this.dataset.id)">' + (p ? '✏️ Update visit' : '📝 Record visit') + '</button>' +
+      (p && dealers.prices ? '<button type="button" class="go" data-id="' + id + '" onclick="openDealerOrder(this.dataset.id)">' + (os.length ? '🔁 Repeat order' : '🧾 Place order') + '</button>' : '') + '</div></div>';
   }
   function openDealerForm(id) {
     const d = dealers.dealers.find(x => x.id === id), p = (d && d.pitch) || {};
-    dlrForm = { id: id, outcome: p.outcome || '', dealsIn: (p.dealsIn || []).slice(), products: (p.products || []).slice() };
+    dlrForm = { id: id, outcome: p.outcome || '', dealsIn: (p.dealsIn || []).slice(), products: (p.products || []).slice(),
+      points: p.outcome === 'Not interested' ? ((/\((.*)\)/.exec(String(p.reason || '')) || [])[1] || '').split(',').map(s => s.trim()).filter(Boolean) : [] };
     renderDealers();
     const el = document.getElementById('dlr-' + id);
     if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
   function cancelDealerForm() { dlrForm = null; renderDealers(); }
   function dealerFormHtml(d) {
-    const p = d.pitch || {}, f = dlrForm, v = s => esc(s == null ? '' : s);
+    const p = d.pitch || {}, f = dlrForm, v = s => esc(s == null ? '' : s), today = todayYmd();
     const chips = (id, list, on, fn) => '<div class="chips" id="' + id + '" style="margin-top:6px">' + list.map(x =>
       '<button type="button" class="' + (on.indexOf(x) !== -1 ? 'on' : '') + '" data-v="' + esc(x) + '" onclick="' + fn + '(this)">' + esc(x) + '</button>').join('') + '</div>';
+    const pick = (o, label) => '<button type="button" class="' + (f.outcome === o ? 'on' : '') + '" data-v="' + o + '" onclick="pickDealerOutcome(this)">' + label + '</button>';
+    const opts = (list, cur) => list.map(r => '<option' + (cur === r ? ' selected' : '') + '>' + esc(r) + '</option>').join('');
+    const keep = (o, k) => v(p.outcome === o && p[k] >= today ? p[k] : '');
+    const away = dealers.away || [], noWhy = p.outcome === 'Not interested' ? String(p.reason || '').replace(/\s*\(.*$/, '') : '';
     return '<div class="lead-form">' +
       '<label for="dfName">Person you met</label><input id="dfName" autocomplete="off" maxlength="80" placeholder="Owner / manager name" value="' + v(p.metName) + '">' +
       '<label for="dfMobile">Their mobile <span class="muted">(optional)</span></label><input id="dfMobile" type="tel" inputmode="numeric" maxlength="14" autocomplete="off" value="' + v(p.metMobile) + '">' +
@@ -3937,15 +3958,23 @@ table, td, th, .tgt, .value { font-variant-numeric: tabular-nums; }
       '<label for="dfUnits">Vehicles they sell in a month <span class="muted">(optional)</span></label><input id="dfUnits" type="number" inputmode="numeric" min="0" max="99999" value="' + v(p.units) + '">' +
       '<label for="dfBiz">About their business <span class="muted">(optional)</span></label><textarea id="dfBiz" rows="3" maxlength="1000" placeholder="Shop size, staff, customers, finance tie-ups, what sells most…">' + v(p.bizRemarks) + '</textarea>' +
       '<label>After your pitch, the dealer is…</label><div class="chips" id="dfOutcome" style="margin-top:6px">' +
-        '<button type="button" class="' + (f.outcome === 'Interested' ? 'on' : '') + '" data-v="Interested" onclick="pickDealerOutcome(this)">👍 Interested</button>' +
-        '<button type="button" class="' + (f.outcome === 'Not interested' ? 'on' : '') + '" data-v="Not interested" onclick="pickDealerOutcome(this)">👎 Not interested</button></div>' +
+        pick('Interested', '👍 Interested') + pick('Not interested', '👎 Not interested') + (away.length ? pick('Not available', '⏳ Not available') : '') + '</div>' +
       '<div id="dfYes" class="' + (f.outcome === 'Interested' ? '' : 'hidden') + '">' +
         '<label>Interested in which product?</label>' + chips('dfProducts', dealers.products, f.products, 'toggleDealerProduct') +
-        '<label for="dfDate">Next follow-up date <span class="muted">(optional)</span></label><input id="dfDate" type="date" min="' + todayYmd() + '" value="' + v(p.outcome === 'Interested' && p.followUp >= todayYmd() ? p.followUp : '') + '">' +
-        '<label for="dfYesNote">Remarks <span class="muted">(optional)</span></label><textarea id="dfYesNote" rows="2" maxlength="1000" placeholder="What did they ask for? Quantity, margin, demo…">' + v(p.outcome === 'Interested' ? p.remarks : '') + '</textarea></div>' +
+        '<label for="dfOrderBy">When will the dealer place the order?</label><input id="dfOrderBy" type="date" min="' + today + '" value="' + keep('Interested', 'orderBy') + '">' +
+        '<label for="dfDate">Next follow-up date for the order</label><input id="dfDate" type="date" min="' + today + '" value="' + keep('Interested', 'followUp') + '">' +
+        '<p class="muted small" style="margin:4px 0 0">Fill at least one of these two dates. Once the dealer orders, tap "Place order" on this dealer.</p>' +
+        '<label for="dfYesNote">Remarks</label><textarea id="dfYesNote" rows="3" maxlength="1000" placeholder="How many do they want? Margin or terms asked? Demo unit? What happens next?">' + v(p.outcome === 'Interested' ? p.remarks : '') + '</textarea></div>' +
+      '<div id="dfAway" class="' + (f.outcome === 'Not available' ? '' : 'hidden') + '">' +
+        '<p class="muted small" style="margin:8px 0 0">Could not meet the owner? Leave the name and "deals in" empty if you do not know them, and choose when you will go again.</p>' +
+        '<label for="dfAwayReason">Why could you not meet the dealer?</label><select id="dfAwayReason"><option value="">Choose the reason…</option>' + opts(away, p.outcome === 'Not available' ? p.reason : '') + '</select>' +
+        '<label for="dfAwayDate">Follow-up date: when will you visit again?</label><input id="dfAwayDate" type="date" min="' + today + '" value="' + keep('Not available', 'followUp') + '">' +
+        '<label for="dfAwayNote">Remarks <span class="muted">(optional)</span></label><textarea id="dfAwayNote" rows="2" maxlength="1000" placeholder="Who did you speak to? Best time to come?">' + v(p.outcome === 'Not available' ? p.remarks : '') + '</textarea></div>' +
       '<div id="dfNo" class="' + (f.outcome === 'Not interested' ? '' : 'hidden') + '">' +
-        '<label for="dfReason">Why not interested?</label><select id="dfReason"><option value="">Choose the reason…</option>' +
-          dealers.reasons.map(r => '<option' + (p.reason === r ? ' selected' : '') + '>' + esc(r) + '</option>').join('') + '</select>' +
+        '<label for="dfReason">Why not interested?</label><select id="dfReason" onchange="show(\'dfPointsBox\', this.value === \'Product\')"><option value="">Choose the reason…</option>' +
+          (dealers.reasonGroups ? dealers.reasonGroups.map(g => '<optgroup label="' + esc(g[0]) + '">' + opts(g[1], noWhy) + '</optgroup>').join('') : opts(dealers.reasons, noWhy)) + '</select>' +
+        '<div id="dfPointsBox" class="' + (noWhy === 'Product' ? '' : 'hidden') + '"><label>What is the product problem? <span class="muted">(tick one or more)</span></label>' +
+          chips('dfPoints', dealers.productPoints || [], f.points || [], 'toggleDealerPoint') + '</div>' +
         '<label for="dfNoNote">Detailed remarks</label><textarea id="dfNoNote" rows="3" maxlength="1000" placeholder="What exactly did the dealer say?">' + v(p.outcome === 'Not interested' ? p.remarks : '') + '</textarea></div>' +
       '<button id="dfGo" type="button" class="big in" onclick="submitDealer()">📍 Save visit</button>' +
       '<p class="muted small center" style="margin:6px 0 0">Save while you are at the shop: your location is recorded with the visit.</p>' +
@@ -3953,36 +3982,91 @@ table, td, th, .tgt, .value { font-variant-numeric: tabular-nums; }
   }
   function toggleIn(list, v) { const i = list.indexOf(v); if (i === -1) list.push(v); else list.splice(i, 1); }
   function toggleDealerDeal(btn) { toggleIn(dlrForm.dealsIn, btn.dataset.v); btn.classList.toggle('on'); }
+  function toggleDealerPoint(btn) { toggleIn(dlrForm.points, btn.dataset.v); btn.classList.toggle('on'); }
   function toggleDealerProduct(btn) { toggleIn(dlrForm.products, btn.dataset.v); btn.classList.toggle('on'); }
   function pickDealerOutcome(btn) {
     dlrForm.outcome = btn.dataset.v;
     btn.parentElement.querySelectorAll('button').forEach(b => b.classList.toggle('on', b === btn));
     show('dfYes', dlrForm.outcome === 'Interested');
     show('dfNo', dlrForm.outcome === 'Not interested');
+    show('dfAway', dlrForm.outcome === 'Not available');
   }
   function submitDealer() {
     const f = dlrForm;
     if (!f) return;
     clearFieldErrors('dlr-' + f.id);
-    const yes = f.outcome === 'Interested';
+    const yes = f.outcome === 'Interested', away = f.outcome === 'Not available';
+    const proper = s => s.replace(/[^A-Za-z0-9ऀ-ॿ]/g, '').length >= dealers.remarksMin;
     const x = { dealerId: f.id, metName: val('dfName'), metMobile: val('dfMobile'), dealsIn: f.dealsIn.slice(), brands: val('dfBrands'), units: val('dfUnits'),
-      bizRemarks: val('dfBiz'), outcome: f.outcome, products: yes ? f.products.slice() : [], followUp: yes ? val('dfDate') : '',
-      reason: yes ? '' : val('dfReason'), remarks: yes ? val('dfYesNote') : val('dfNoNote') };
-    if (x.metName.length < 2) { fieldError('dfName', 'Please enter the name of the person you met.'); return; }
+      bizRemarks: val('dfBiz'), outcome: f.outcome, products: yes ? f.products.slice() : [], orderBy: yes ? val('dfOrderBy') : '',
+      followUp: yes ? val('dfDate') : away ? val('dfAwayDate') : '', reason: yes ? '' : away ? val('dfAwayReason') : val('dfReason'),
+      remarks: yes ? val('dfYesNote') : away ? val('dfAwayNote') : val('dfNoNote'), points: !yes && !away && val('dfReason') === 'Product' ? (f.points || []).slice() : [] };
+    if (!x.outcome) { fieldError('dfOutcome', 'Please choose: Interested, Not interested or Not available.'); return; }
+    if (!away && x.metName.length < 2) { fieldError('dfName', 'Please enter the name of the person you met.'); return; }
     if (x.metMobile && x.metMobile.replace(/\D/g, '').replace(/^(91|0)(?=\d{10}$)/, '').length !== 10) { fieldError('dfMobile', 'Please enter a 10-digit mobile number, or leave it empty.'); return; }
-    if (!x.dealsIn.length) { fieldError('dfDeals', 'Please tick what this dealer deals in.'); return; }
-    if (!x.outcome) { fieldError('dfOutcome', 'Please choose: Interested or Not interested.'); return; }
+    if (!away && !x.dealsIn.length) { fieldError('dfDeals', 'Please tick what this dealer deals in.'); return; }
     if (yes && !x.products.length) { fieldError('dfProducts', 'Please tick Ranger, Viper or both.'); return; }
-    if (!yes && !x.reason) { fieldError('dfReason', 'Please choose the reason.'); return; }
-    if (!yes && x.remarks.replace(/[^A-Za-z0-9\u0900-\u097F]/g, '').length < dealers.remarksMin) { fieldError('dfNoNote', 'Please write detailed remarks: what exactly did the dealer say?'); return; }
+    if (yes && !x.orderBy && !x.followUp) { fieldError('dfOrderBy', 'Fill when the order is expected, or the next follow-up date.'); return; }
+    if (yes && !proper(x.remarks)) { fieldError('dfYesNote', 'Please write proper remarks: quantity they want, margin or terms asked, and what happens next.'); return; }
+    if (away && !x.reason) { fieldError('dfAwayReason', 'Please choose the reason.'); return; }
+    if (away && !x.followUp) { fieldError('dfAwayDate', 'Please choose when you will visit this dealer again.'); return; }
+    if (!yes && !away && !x.reason) { fieldError('dfReason', 'Please choose the reason.'); return; }
+    if (!yes && !away && x.reason === 'Product' && !x.points.length) { fieldError('dfPoints', 'Please tick what the product problem is.'); return; }
+    if (!yes && !away && !proper(x.remarks)) { fieldError('dfNoNote', 'Please write detailed remarks: what exactly did the dealer say?'); return; }
     withButton('dfGo', 'Saving…', async () => {
       const loc = await getLocation();
       dealers = await call('dealerSave', Object.assign(x, { lat: loc.lat, lng: loc.lng }));
       dlrForm = null;
+      if (away || yes) dlrFilter = 'follow';
       renderDealers();
-      message('Visit saved ✅', 'ok');
+      message(away ? 'Saved ✅ Visit again on ' + shortDay(x.followUp) : 'Visit saved ✅', 'ok');
     }, m => routeError(m, [[/person you met/i, 'dfName'], [/mobile/i, 'dfMobile'], [/deals in/i, 'dfDeals'], [/per month/i, 'dfUnits'],
-      [/Interested or Not/i, 'dfOutcome'], [/which product/i, 'dfProducts'], [/follow-up/i, 'dfDate'], [/why the dealer/i, 'dfReason'], [/detailed remarks/i, 'dfNoNote']], 'dfGo'));
+      [/choose the outcome|Interested or Not/i, 'dfOutcome'], [/which product/i, 'dfProducts'], [/order is expected|expected order date/i, 'dfOrderBy'], [/proper remarks/i, 'dfYesNote'],
+      [/could not meet/i, 'dfAwayReason'], [/follow-up/i, away ? 'dfAwayDate' : 'dfDate'], [/why the dealer/i, 'dfReason'], [/product problem/i, 'dfPoints'], [/detailed remarks/i, 'dfNoNote']], 'dfGo'));
+  }
+
+  // An order from a dealer: the first order, then every repeat (replenishment) order, on the same dealer
+  function openDealerOrder(id) {
+    dlrForm = { id: id, kind: 'order', outcome: '', dealsIn: [], products: [], points: [] };
+    renderDealers();
+    const el = document.getElementById('dlr-' + id);
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+  function dealerOrderHtml(d) {
+    const n = (d.orders || []).length, pr = dealers.prices, today = todayYmd();
+    const qty = (id, name) => '<label for="' + id + '">' + name + ': how many? <span class="muted">(dealer price ' + rupees(pr[name]) + ' each)</span></label>' +
+      '<input id="' + id + '" type="number" inputmode="numeric" min="0" max="999" placeholder="0" oninput="dealerOrderTotal()">';
+    return '<div class="lead-form">' +
+      '<p style="margin:0;font-weight:800">' + (n ? '🔁 Repeat order (replenishment), order no. ' + (n + 1) : '🧾 First order') + '</p>' +
+      qty('doRanger', 'Ranger') + qty('doViper', 'Viper') +
+      '<p id="doTotal" style="margin:12px 0 0;font-weight:800">Order amount: ₹0</p>' +
+      '<label for="doAdvance">Advance received (₹) <span class="muted">(optional)</span></label><input id="doAdvance" type="number" inputmode="numeric" min="0" placeholder="0">' +
+      '<label for="doPay">Payment mode <span class="muted">(needed if there is an advance)</span></label><select id="doPay"><option value="">Choose…</option>' +
+        (dealers.payModes || []).map(m => '<option>' + esc(m) + '</option>').join('') + '</select>' +
+      '<label for="doDate">Delivery needed by <span class="muted">(optional)</span></label><input id="doDate" type="date" min="' + today + '">' +
+      '<label for="doNote">Remarks <span class="muted">(optional)</span></label><textarea id="doNote" rows="2" maxlength="500" placeholder="Colours, delivery address, anything the office should know…"></textarea>' +
+      '<button id="doGo" type="button" class="big in" onclick="submitDealerOrder()">🧾 Save order</button>' +
+      '<p class="center" style="margin:6px 0 0"><button type="button" class="linkbtn" onclick="cancelDealerForm()">Cancel</button></p></div>';
+  }
+  function dealerOrderAmount() { return (Number(val('doRanger')) || 0) * dealers.prices.Ranger + (Number(val('doViper')) || 0) * dealers.prices.Viper; }
+  function dealerOrderTotal() { document.getElementById('doTotal').textContent = 'Order amount: ' + rupees(dealerOrderAmount()); }
+  function submitDealerOrder() {
+    const f = dlrForm;
+    if (!f || f.kind !== 'order') return;
+    clearFieldErrors('dlr-' + f.id);
+    const x = { dealerId: f.id, ranger: val('doRanger'), viper: val('doViper'), advance: val('doAdvance'), payMode: val('doPay'), deliverBy: val('doDate'), remarks: val('doNote') };
+    const whole = s => s === '' || /^\d{1,3}$/.test(s);
+    if (!whole(x.ranger)) { fieldError('doRanger', 'Enter a number from 0 to 999.'); return; }
+    if (!whole(x.viper)) { fieldError('doViper', 'Enter a number from 0 to 999.'); return; }
+    if (!Number(x.ranger) && !Number(x.viper)) { fieldError('doRanger', 'How many Ranger and how many Viper? Enter at least one.'); return; }
+    if (Number(x.advance) > dealerOrderAmount()) { fieldError('doAdvance', 'The advance cannot be more than the order amount.'); return; }
+    if (Number(x.advance) > 0 && !x.payMode) { fieldError('doPay', 'Please choose the payment mode of the advance.'); return; }
+    withButton('doGo', 'Saving…', async () => {
+      dealers = await call('dealerOrder', x);
+      dlrForm = null; dlrFilter = 'done';
+      renderDealers();
+      message('Order saved ✅', 'ok');
+    }, m => routeError(m, [[/Ranger quantity|enter the quantity/i, 'doRanger'], [/Viper quantity/i, 'doViper'], [/payment mode/i, 'doPay'], [/advance/i, 'doAdvance'], [/delivery date/i, 'doDate']], 'doGo'));
   }
 
   // ----- Corporate CRM (managers: all regions · regional heads: their region) -----
