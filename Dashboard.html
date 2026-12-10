@@ -714,6 +714,12 @@ table, td, th, .tgt, .value { font-variant-numeric: tabular-nums; }
             <div style="overflow-x:auto"><table class="rt lt sortable" id="rentalTable"></table></div>
           </div>
           <div class="card">
+            <div class="card-h"><h2>🛵 Scooter dealers: Ranger &amp; Viper pitch</h2><input class="search" placeholder="Search dealer, city, executive…" oninput="filterTable('dealerTable', this.value)"></div>
+            <p class="hint" id="dealerHint"></p>
+            <div style="overflow-x:auto"><table class="rt lt sortable" id="dealerExecTable"></table></div>
+            <div style="overflow-x:auto;max-height:560px;overflow-y:auto;margin-top:14px"><table class="rt lt sortable" id="dealerTable"></table></div>
+          </div>
+          <div class="card">
             <div class="card-h"><h2>Top hubs</h2><input class="search" placeholder="Search hubs…" oninput="filterTable('hubTable', this.value)"></div>
             <p class="hint">Most visited hubs in this period.</p>
             <div style="overflow-x:auto"><table class="rt sortable" id="hubTable"></table></div>
@@ -2887,7 +2893,44 @@ table, td, th, .tgt, .value { font-variant-numeric: tabular-nums; }
         : '<tr><td colspan="7" class="muted">No visits in this period.</td></tr>');
 
     renderRentalHubs(data.hubs || []);
+    renderDealers(data.dealers);
     document.getElementById('salesTable').innerHTML = salesRows(sl, true);
+  }
+
+  // Scooter dealers: who each dealer is mapped to (a home within 15 km, one executive per dealer) and what the executive recorded there
+  function renderDealers(b) {
+    b = b || { list: [], noHome: [], radiusKm: 15 };
+    const list = b.list || [], sub = t => t ? '<span class="sub muted" style="font-weight:500">' + esc(t) + '</span>' : '';
+    const free = list.filter(x => !x.owner);
+    document.getElementById('dealerHint').innerHTML = 'Each dealer goes to a sales executive whose home is within ' + b.radiusKm +
+      ' km, shared out evenly; once visited it stays with that executive (to give a dealer to someone else, type their email in the "Assigned To" column of the Dealers tab). In the app: Home → Scooter dealers near you. ' +
+      '<b>' + list.length + '</b> dealers, <b>' + free.length + '</b> with no executive within ' + b.radiusKm + ' km.' +
+      ((b.noHome || []).length ? ' No home location on record, so no dealers: ' + esc(b.noHome.join(', ')) + '.' : '');
+    const by = {};
+    list.forEach(x => {
+      const k = x.owner || '';
+      const e = by[k] || (by[k] = { name: x.owner ? x.ownerName : 'Nobody within ' + b.radiusKm + ' km', n: 0, seen: 0, yes: 0, no: 0 });
+      e.n++; if (x.outcome) e.seen++; if (x.outcome === 'Interested') e.yes++; if (x.outcome === 'Not interested') e.no++;
+    });
+    const keys = Object.keys(by).sort((a, c) => (a === '') - (c === '') || by[c].n - by[a].n);
+    const tot = { n: 0, seen: 0, yes: 0, no: 0 };
+    document.getElementById('dealerExecTable').innerHTML =
+      '<tr><th>Sales executive</th><th>Dealers mapped</th><th>Visited</th><th>To visit</th><th>Interested</th><th>Not interested</th></tr>' +
+      (keys.length ? keys.map(k => { const e = by[k]; tot.n += e.n; tot.seen += e.seen; tot.yes += e.yes; tot.no += e.no;
+        return '<tr><td><b>' + esc(e.name) + '</b>' + sub(k) + '</td><td>' + e.n + '</td><td>' + e.seen + '</td><td>' + (e.n - e.seen) + '</td><td>' + e.yes + '</td><td>' + e.no + '</td></tr>'; }).join('') +
+        '<tr class="total"><td>Total</td><td>' + tot.n + '</td><td>' + tot.seen + '</td><td>' + (tot.n - tot.seen) + '</td><td>' + tot.yes + '</td><td>' + tot.no + '</td></tr>'
+        : '<tr><td colspan="6" class="muted">The Dealers tab is empty.</td></tr>');
+    const rank = x => x.outcome === 'Interested' ? 0 : x.outcome ? 1 : 2;
+    const rows = list.slice().sort((a, c) => rank(a) - rank(c) || String(c.at).localeCompare(String(a.at)) || String(a.ownerName).localeCompare(String(c.ownerName)));
+    document.getElementById('dealerTable').innerHTML =
+      '<tr><th>Dealer</th><th>Sales executive</th><th>Status</th><th>Deals in</th><th>Business</th><th>Outcome</th><th>Visited</th></tr>' +
+      rows.map(x => '<tr><td><b>' + (x.map ? '<a href="' + esc(x.map) + '" target="_blank" rel="noopener">' + esc(x.name) + '</a>' : esc(x.name)) + '</b>' + sub([x.city, x.phone].filter(Boolean).join(' · ')) + '</td>' +
+        '<td>' + (x.owner ? esc(x.ownerName) + sub((x.km !== null && x.km !== '' && x.km != null ? x.km + ' km from home' : '') + (x.manual ? ' · assigned by hand' : '')) : '<span class="muted">' + (x.hasPos ? 'Nobody within ' + b.radiusKm + ' km' : 'No map position') + '</span>') + '</td>' +
+        '<td>' + (x.outcome ? '<b>' + esc(x.outcome) + '</b>' : '<span class="muted">To visit</span>') + '</td>' +
+        '<td>' + esc(x.dealsIn) + sub(x.brands) + '</td>' +
+        '<td>' + (x.units !== '' && x.units != null ? esc(x.units) + ' a month' : '') + sub(x.bizRemarks) + '</td>' +
+        '<td>' + esc(x.outcome === 'Interested' ? x.products + (x.followUp ? ' · follow up ' + shortDate(x.followUp) : '') : x.reason) + sub(x.remarks) + '</td>' +
+        '<td>' + (x.at ? shortDate(String(x.at).slice(0, 10)) + sub((x.metName ? 'met ' + x.metName + (x.metMobile ? ' · ' + x.metMobile : '') : '') + (x.farM !== '' && x.farM != null && x.farM > 500 ? ' · saved ' + (x.farM / 1000).toFixed(1) + ' km from the shop' : '')) : '') + '</td></tr>').join('');
   }
 
   // EV rental / leasing hubs: where they are (map link), how many vehicles they lease out and what a rider pays them
@@ -3260,6 +3303,21 @@ table, td, th, .tgt, .value { font-variant-numeric: tabular-nums; }
       lat: cell(h.lat), lng: cell(h.lng), type: h.type || '', fleet: cell(h.fleet), vehicles: h.vehicles || '',
       leaseAmount: cell(h.leaseAmount), leasePeriod: h.leasePeriod || '', leaseMonthly: cell(h.leaseMonthly)
     }));
+
+    // Sheet: Scooter dealers (who each one is mapped to and what was recorded at the visit)
+    const dl = wb.addWorksheet('Scooter dealers', { views: [{ state: 'frozen', ySplit: 1 }] });
+    dl.columns = [
+      { header: 'Dealer', key: 'name', width: 34 }, { header: 'City', key: 'city', width: 18 }, { header: 'Phone', key: 'phone', width: 16, style: { numFmt: '@' } },
+      { header: 'Sales Executive', key: 'ownerName', width: 22 }, { header: 'Executive Email', key: 'owner', width: 28 }, { header: 'Km from Home', key: 'km', width: 11 },
+      { header: 'Status', key: 'status', width: 14 }, { header: 'Visited On', key: 'on', width: 12 }, { header: 'Met', key: 'metName', width: 18 },
+      { header: 'Met Mobile', key: 'metMobile', width: 14, style: { numFmt: '@' } }, { header: 'Deals In', key: 'dealsIn', width: 36 }, { header: 'Brands Sold', key: 'brands', width: 26 },
+      { header: 'Units / Month', key: 'units', width: 11 }, { header: 'Business Remarks', key: 'bizRemarks', width: 40 }, { header: 'Products', key: 'products', width: 14 },
+      { header: 'Follow-up Date', key: 'followUp', width: 13 }, { header: 'Reason', key: 'reason', width: 22 }, { header: 'Remarks', key: 'remarks', width: 40 },
+      { header: 'Google Maps', key: 'map', width: 46 }
+    ];
+    ((data.dealers || {}).list || []).forEach(x => dl.addRow({ name: x.name, city: x.city, phone: String(x.phone || ''), ownerName: x.owner ? x.ownerName : '', owner: x.owner,
+      km: x.km == null ? '' : x.km, status: x.outcome || 'To visit', on: String(x.at || '').slice(0, 10), metName: x.metName, metMobile: String(x.metMobile || ''),
+      dealsIn: x.dealsIn, brands: x.brands, units: x.units, bizRemarks: x.bizRemarks, products: x.products, followUp: x.followUp, reason: x.reason, remarks: x.remarks, map: x.map }));
 
     // Sheet 6: Sales punched in the period (booking date)
     const ss = wb.addWorksheet('Sales', { views: [{ state: 'frozen', ySplit: 1 }] });
