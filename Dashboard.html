@@ -272,6 +272,9 @@
     body.locked .sidebar, body.locked .topbar .controls, body.locked .menu-btn { display: none !important; }
     /* Regional heads: their region only, no company-wide admin */
     body.role-head .mgr-only { display: none !important; }
+    /* A team lead: only the hubs and scooter dealers of their team */
+    body.role-tl .mgr-only, body.role-tl #sideNav .nav-label,
+    body.role-tl #sideNav a:not([data-page="hubs"]):not([data-page="leasing"]):not([data-page="dealers"]) { display: none !important; }
     /* Corporate CRM data entry (laptop): add form, clickable rows, side panel per company */
     .crm-form { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 14px; margin-top: 8px; }
     .crm-form label { display: block; font-size: 12px; font-weight: 700; color: var(--muted); margin-bottom: 3px; }
@@ -2691,8 +2694,10 @@ table, td, th, .tgt, .value { font-variant-numeric: tabular-nums; }
       renderEmi();
       const vw = rawData.viewer || { role: 'manager', regions: [] };
       document.body.classList.toggle('role-head', vw.role === 'head');
+      document.body.classList.toggle('role-tl', vw.role === 'tl');
       document.getElementById('scopeLabel').textContent = vw.role === 'head'
-        ? 'Region: ' + vw.regions.join(', ') : 'Pan-India · all regions';
+        ? 'Region: ' + vw.regions.join(', ') : vw.role === 'tl' ? 'Your team' : 'Pan-India · all regions';
+      if (vw.role === 'tl' && ['hubs', 'leasing', 'dealers'].indexOf(location.hash.slice(1)) === -1) showPage('dealers');
       if (vw.role === 'head' && ['ecycles', 'learning'].indexOf(location.hash.slice(1)) !== -1) showPage('overview');
       fillFilters(rawData);
       applyFilters();
@@ -3142,7 +3147,7 @@ table, td, th, .tgt, .value { font-variant-numeric: tabular-nums; }
     const list = all.filter(h => h.type === 'EV rental' && h.active !== false).sort((a, b) => (Number(b.fleet) || 0) - (Number(a.fleet) || 0));
     const inr = n => '₹' + Number(n).toLocaleString('en-IN');
     const sub = t => t ? '<span class="sub muted" style="font-weight:500">' + esc(t) + '</span>' : '';
-    const ok = v => v !== '' && v != null, can = true;   // managers and regional heads
+    const ok = v => v !== '' && v != null, can = ((rawData || {}).viewer || {}).role !== 'tl';   // managers and regional heads
     lastRentalHubs = list;
     const stat = (label, value, note) => '<div class="stat"><span>' + label + '</span><b>' + value + '</b>' + (note ? '<small>' + note + '</small>' : '') + '</div>';
     const fleet = list.reduce((t, h) => t + (Number(h.fleet) || 0), 0), month = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 7);

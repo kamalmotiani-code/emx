@@ -181,6 +181,13 @@
     .field-err { color: #c62828; font-size: 13px; font-weight: 600; margin: 6px 2px 0; }
     input.bad, select.bad { border-color: #e53935 !important; background: #fff5f5 !important; }
     .chips.bad { outline: 2px solid #e53935; outline-offset: 3px; border-radius: 12px; }
+    /* Team's work: one sales executive's day, yesterday and month */
+    #workWho { width: 100%; margin-top: 4px; }
+    .work-sum { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 12px 0 4px; }
+    .work-sum div { background: #f4f6fa; border-radius: 8px; padding: 8px 4px; text-align: center; }
+    .work-sum b { display: block; font-size: 18px; }
+    .work-sum span { font-size: 11px; color: var(--muted); }
+    .work-far { color: #ba0517; font-size: 12px; font-weight: 600; }
     /* Manager: account requests */
     .appr-count { background: #00e0b8; color: #fff; border-radius: 999px; font-size: 13px; padding: 1px 9px; vertical-align: middle; }
     .appr-count:empty { display: none; }
@@ -1570,6 +1577,19 @@ table, td, th, .tgt, .value { font-variant-numeric: tabular-nums; }
       <div class="muted" id="todayEmpty">No visits yet today.</div>
     </section>
 
+    <!-- Managers, regional heads and team leads: what one sales executive did today, yesterday and this month -->
+    <section id="workCard" class="card hidden" data-page="me">
+      <div class="card-title"><span class="ct-ico">📋</span><h2>Team's work</h2></div>
+      <div class="muted">Choose a sales executive to see what they did today, yesterday and this month.</div>
+      <select id="workWho" onchange="loadWork()"><option value="">Choose a sales executive…</option></select>
+      <div class="chips hidden" id="workTabs">
+        <button type="button" data-t="today" onclick="setWorkTab('today')">Today</button>
+        <button type="button" data-t="yesterday" onclick="setWorkTab('yesterday')">Yesterday</button>
+        <button type="button" data-t="month" onclick="setWorkTab('month')">This month</button>
+      </div>
+      <div id="workOut"></div>
+    </section>
+
     <!-- Managers only: approve new accounts and new-password requests without opening the dashboard -->
     <section id="approvalsCard" class="card hidden" data-page="me">
       <div class="card-title"><span class="ct-ico">🛂</span><h2>Account requests <span id="apprCount" class="appr-count"></span></h2></div>
@@ -1917,6 +1937,7 @@ table, td, th, .tgt, .value { font-variant-numeric: tabular-nums; }
       showInstallTip();
       loadAssets();
       if (state.isManager || state.role === 'head') loadApprovals();
+      if (state.isManager || state.role === 'head' || state.teamLead) loadWorkPeople();
       loadNotices(true);
       flushOutbox();
       // Opened with ?page=learning (e.g. a shared link, or a reload while on the hub)
@@ -2055,6 +2076,66 @@ table, td, th, .tgt, .value { font-variant-numeric: tabular-nums; }
       doLogin();
     }, m => routeError(m, [[/code/i, 'fpCode'], [/email/i, 'fpEmail']], 'btnForgotCode'));
   }
+  // ----- Team's work: pick a sales executive, see today, yesterday and the month (managers, regional heads, team leads) -----
+  let workData = null, workTab = 'today';
+  async function loadWorkPeople() {
+    try {
+      const r = await call('teamWork', '');
+      const sel = document.getElementById('workWho'), cur = sel.value;
+      sel.innerHTML = '<option value="">Choose a sales executive…</option>' +
+        r.people.map(p => '<option value="' + esc(p.email) + '">' + esc(p.name) + '</option>').join('');
+      sel.value = r.people.some(p => p.email === cur) ? cur : '';
+      show('workCard', true);
+    } catch (e) { /* nobody reports to this person: the card stays hidden */ }
+  }
+  async function loadWork() {
+    const email = document.getElementById('workWho').value, out = document.getElementById('workOut');
+    workData = null;
+    show('workTabs', false);
+    if (!email) { out.innerHTML = ''; return; }
+    out.innerHTML = '<div class="muted" style="margin-top:10px">Loading…</div>';
+    try {
+      const r = await call('teamWork', email);
+      if (document.getElementById('workWho').value !== email) return;   // another person was chosen meanwhile
+      workData = r.work;
+      show('workTabs', true);
+      renderWork();
+    } catch (e) { if (!e.handled) out.innerHTML = '<div class="muted" style="margin-top:10px">' + esc(e.message) + '</div>'; }
+  }
+  function setWorkTab(t) { workTab = t; renderWork(); }
+  const WORK_ICON = { visit: '📍', hub: '🏬', dealer: '🛵', order: '📦', onboard: '🤝', sale: '🧾' };
+  const workDay = d => new Date(d + 'T00:00:00').toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' });
+  function workSumHtml(s) {
+    const mins = s.minutes ? (s.minutes >= 60 ? Math.floor(s.minutes / 60) + 'h ' + (s.minutes % 60) + 'm' : s.minutes + 'm') : '0';
+    const tiles = [[s.visits, 'Hub visits'], [s.dealers, 'Dealer visits'], [s.interested, 'Dealers interested'], [s.hubs, 'Hubs onboarded'],
+      [s.rides, 'Test rides'], [s.sales, 'Sales'], [mins, 'Time at hubs'], [s.orders, 'Dealer orders'], [s.onboarded, 'Dealers onboarded']];
+    return '<div class="work-sum">' + tiles.map(t => '<div><b>' + t[0] + '</b><span>' + t[1] + '</span></div>').join('') + '</div>';
+  }
+  function workLine(s) {
+    const n = (v, one, many) => v ? v + ' ' + (v === 1 ? one : many) : '';
+    return [n(s.visits, 'hub visit', 'hub visits'), n(s.dealers, 'dealer visit', 'dealer visits'), n(s.hubs, 'hub onboarded', 'hubs onboarded'), n(s.rides, 'test ride', 'test rides'),
+      n(s.orders, 'dealer order', 'dealer orders'), n(s.onboarded, 'dealer onboarded', 'dealers onboarded'), n(s.sales, 'sale', 'sales')].filter(Boolean).join(' · ');
+  }
+  function renderWork() {
+    if (!workData) return;
+    document.querySelectorAll('#workTabs button').forEach(b => b.classList.toggle('on', b.dataset.t === workTab));
+    const w = workData[workTab];
+    let html;
+    if (workTab === 'month') {
+      html = '<div class="muted" style="margin-top:10px">From ' + esc(workDay(w.from)) + ' till today: something recorded on <b>' + w.activeDays + '</b> day' + (w.activeDays === 1 ? '' : 's') + '.</div>' +
+        workSumHtml(w.sum) + (w.days.length ? '<ul class="visits">' + w.days.map(d => '<li><div class="v-place">' + esc(workDay(d.date)) + '</div><div class="muted small" style="text-align:right">' + esc(workLine(d)) + '</div></li>').join('') + '</ul>'
+          : '<div class="muted">Nothing recorded this month.</div>');
+    } else {
+      html = '<div class="muted" style="margin-top:10px">' + esc(workDay(w.date)) + '</div>' + workSumHtml(w.sum) +
+        (w.items.length ? '<ul class="visits">' + w.items.map(i => {
+          const km = i.kind === 'dealer' && Number(i.farM) > 1000 ? '<div class="work-far">⚠️ Saved ' + (Math.round(i.farM / 100) / 10) + ' km away from the shop</div>' : '';
+          const time = i.at ? new Date(i.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '';
+          return '<li><div><div class="v-place">' + (WORK_ICON[i.kind] || '') + ' ' + esc(i.title) + '</div><div class="muted small">' + esc(i.note || '') + '</div>' + km + '</div><div class="v-time muted small">' + esc(time) + '</div></li>';
+        }).join('') + '</ul>' : '<div class="muted">Nothing recorded ' + (workTab === 'today' ? 'yet today' : 'on this day') + '.</div>');
+    }
+    document.getElementById('workOut').innerHTML = html;
+  }
+
   // ----- Managers: account requests (same server calls as the dashboard's Accounts page) -----
   async function loadApprovals() {
     try {
@@ -2118,9 +2199,12 @@ table, td, th, .tgt, .value { font-variant-numeric: tabular-nums; }
     show('bellBtn', true);
     const me = state.me;
     const head = state.role === 'head';
-    show('dashLink', state.isManager || head);
+    const teamLead = !state.isManager && !head && !!state.teamLead;   // a sales executive with people mapped to them
+    show('dashLink', state.isManager || head || teamLead);
+    if (!(state.isManager || head || teamLead)) show('workCard', false);
     document.getElementById('dashLink').innerHTML = head
       ? '<a href="#" onclick="openDashboard(); return false;">📊 Open your region dashboard (' + esc(state.headOf.join(', ')) + ')</a>'
+      : teamLead ? '<a href="#" onclick="openDashboard(); return false;">📊 Open your team dashboard (dealers and hubs)</a>'
       : 'Manager? <a href="#" onclick="openDashboard(); return false;">Open the team dashboard</a>';
     document.getElementById('meTabLbl').textContent = 'My month';
     document.body.classList.toggle('role-head', head);
@@ -2138,6 +2222,9 @@ table, td, th, .tgt, .value { font-variant-numeric: tabular-nums; }
     show('dealerCard', true);
     if (state.role !== 'exec') {   // managers and regional heads see the whole team's dealers
       document.getElementById('dealerCardTxt').innerHTML = 'Every scooter dealer, the sales executive it is mapped to and the result of the <b>Ranger</b> and <b>Viper</b> pitch.';
+      document.getElementById('dealerCardBtn').textContent = 'Open the dealer list';
+    } else if (state.teamLead) {
+      document.getElementById('dealerCardTxt').innerHTML = 'The scooter dealers mapped to you and to your team, with the result of the <b>Ranger</b> and <b>Viper</b> pitch.';
       document.getElementById('dealerCardBtn').textContent = 'Open the dealer list';
     }
     const crmOn = state.isManager || head;   // corporate CRM: managers and regional heads only
@@ -2305,7 +2392,7 @@ table, td, th, .tgt, .value { font-variant-numeric: tabular-nums; }
   function closeProfile() { show('profileMenu', false); }
   // ----- Check for updates (profile menu). version.json on GitHub Pages names the newest screens and the newest Android app;
   // SCREENS_VERSION is what this page is. Bump both together whenever the screens are published. -----
-  const SCREENS_VERSION = 130, VERSION_URL = 'https://kamalmotiani-code.github.io/emx/version.json';
+  const SCREENS_VERSION = 131, VERSION_URL = 'https://kamalmotiani-code.github.io/emx/version.json';
   function updateAdvice(latest, have, ua, canReload) { const m = /EMRocketApp\/(\d+(?:\.\d+)?)/.exec(String(ua || '')); if (m && latest && parseFloat(m[1]) < Number(latest.app)) return 'app'; return canReload && latest && Number(latest.screens) > have ? 'screens' : 'latest'; }
   async function checkForUpdate(btn) {
     const msg = document.getElementById('updMsg');
