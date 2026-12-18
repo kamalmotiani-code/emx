@@ -2413,7 +2413,7 @@ table, td, th, .tgt, .value { font-variant-numeric: tabular-nums; }
   function closeProfile() { show('profileMenu', false); }
   // ----- Check for updates (profile menu). version.json on GitHub Pages names the newest screens and the newest Android app;
   // SCREENS_VERSION is what this page is. Bump both together whenever the screens are published. -----
-  const SCREENS_VERSION = 133, VERSION_URL = 'https://kamalmotiani-code.github.io/emx/version.json';
+  const SCREENS_VERSION = 134, VERSION_URL = 'https://kamalmotiani-code.github.io/emx/version.json';
   function updateAdvice(latest, have, ua, canReload) { const m = /EMRocketApp\/(\d+(?:\.\d+)?)/.exec(String(ua || '')); if (m && latest && parseFloat(m[1]) < Number(latest.app)) return 'app'; return canReload && latest && Number(latest.screens) > have ? 'screens' : 'latest'; }
   async function checkForUpdate(btn) {
     const msg = document.getElementById('updMsg');
@@ -4060,18 +4060,97 @@ table, td, th, .tgt, .value { font-variant-numeric: tabular-nums; }
     }
     if (os.length) {
       const sum = k => os.reduce((a, o) => a + (Number(o[k]) || 0), 0);
-      h += '<div class="muted small" style="margin-top:6px">' + os.slice(-3).map(o => '🧾 ' + esc(o.type) + ' ' + shortDay(String(o.at || '').slice(0, 10)) + ': ' + dlrQty(o) + ' · ' + rupees(o.amount) +
+      h += '<div class="muted small" style="margin-top:6px">' + os.slice(-3).map(o => '🧾 ' + esc(o.type) + ' ' + shortDay(String(o.at || '').slice(0, 10)) + ': ' + dlrQty(o) + (o.colours ? ' (' + esc(o.colours) + ')' : '') + ' · ' + rupees(o.amount) +
           (o.advance ? ' · advance ' + rupees(o.advance) : '')).join('<br>') +
         (os.length > 1 ? '<br><b>' + os.length + ' orders so far: ' + dlrQty({ ranger: sum('ranger'), viper: sum('viper') }) + ' · ' + rupees(sum('amount')) + '</b>' : '') + '</div>';
     }
     if (d.onboard) h += '<div class="muted small" style="margin-top:6px">🪪 Onboarded ' + shortDay(String(d.onboard.at || '').slice(0, 10)) + ' · ' + esc(d.onboard.gstName) + ' · GST ' + esc(d.onboard.gstin) + '</div>';
-    if (dlrForm && dlrForm.id === d.id) return h + (dlrForm.kind === 'order' ? dealerOrderHtml(d) : dlrForm.kind === 'onboard' ? dealerOnboardHtml(d) : dealerFormHtml(d)) + '</div>';
+    if (dealers.sor && os.length) h += dealerAgreementLine(d);
+    if (dlrForm && dlrForm.id === d.id) return h + (dlrForm.kind === 'order' ? dealerOrderHtml(d) : dlrForm.kind === 'onboard' ? dealerOnboardHtml(d) : dlrForm.kind === 'agr' ? dealerAgrHtml(d) : dealerFormHtml(d)) + '</div>';
     return h + '<div class="lead-acts">' +
       (d.phone ? '<button type="button" data-v="' + esc(d.phone) + '" onclick="location.href = \'tel:\' + this.dataset.v.replace(/[^0-9+]/g, \'\')">📞 Call</button>' : '') +
       (d.map ? '<button type="button" data-v="' + esc(d.map) + '" onclick="window.open(this.dataset.v, \'_blank\')">📍 Open in Maps</button>' : '') +
       '<button type="button" class="' + (p ? '' : 'go') + '" data-id="' + id + '" onclick="openDealerForm(this.dataset.id)">' + (p ? '✏️ Update visit' : '📝 Record visit') + '</button>' +
       (p && dealers.prices ? '<button type="button" class="go" data-id="' + id + '" onclick="openDealerOrder(this.dataset.id)">' + (os.length ? '🔁 Repeat order' : '🧾 Place order') + '</button>' : '') +
-      (p && dealers.onboarding ? '<button type="button" data-id="' + id + '" onclick="openDealerOnboard(this.dataset.id)">' + (d.onboard ? '🪪 Onboarding ✅' : '🪪 Onboard dealer') + '</button>' : '') + '</div></div>';
+      (p && dealers.onboarding ? '<button type="button" data-id="' + id + '" onclick="openDealerOnboard(this.dataset.id)">' + (d.onboard ? '🪪 Onboarding ✅' : '🪪 Onboard dealer') + '</button>' : '') +
+      (dealers.sor && os.length && d.agreement && d.agreement.status === 'Sent' ? '<button type="button" id="agr-' + id + '" data-id="' + id + '" onclick="resendDealerAgreement(this.dataset.id)">🔁 Send e-sign link again</button>' : '') +
+      (dealers.sor && os.length && (!d.agreement || d.agreement.status === 'Failed') ? '<button type="button" class="go" data-id="' + id + '" onclick="openDealerAgr(this.dataset.id)">✍️ Send SOR agreement</button>' : '') + '</div></div>';
+  }
+  // SOR Dealer Agreement: goes to the owner for e-signature when the first order is saved (needs the onboarding details)
+  function dealerAgreementLine(d) {
+    const a = d.agreement, box = (c, t) => '<div class="muted small" style="margin-top:6px' + (c ? ';color:' + c : '') + '">' + t + '</div>';
+    if (!a) return box('#b54708', '✍️ SOR agreement not sent yet. Tap "Send SOR agreement" and fill the details with the dealer.');
+    const day = shortDay(String(a.at || '').slice(0, 10));
+    if (a.status === 'Signed') return box('#067647', '✍️ SOR agreement signed ✅ by ' + esc(a.signatory) + ' (sent ' + day + ')');
+    if (a.status === 'Sent') return box('', '✍️ SOR agreement sent for e-signature on ' + day + ' to ' + esc(a.sentTo) + '. Waiting for ' + esc(a.signatory) + ' to sign.');
+    if (a.status === 'Failed') return box('#b42318', '⚠️ SOR agreement could not be sent: ' + esc(String(a.detail || '').replace(/^Failed - /, '')));
+    return box('#b42318', '⚠️ SOR agreement ' + esc(String(a.detail || 'closed').toLowerCase()) + ' (sent ' + day + ')');
+  }
+  // The details printed in the agreement: asked from the dealer with the first order and ticked as checked (never taken silently from the visit)
+  function agrNeeded(d) { return !!dealers.sor && !(d.orders || []).length && (!d.agreement || d.agreement.status === 'Failed'); }
+  function agrFieldsHtml(d) {
+    const a = d.agreement || {}, v = s => esc(s == null ? '' : s);   // empty unless an earlier send failed: never filled from the visit or the onboarding
+    const full = String(a.address || ''), pins = full.match(/\b[1-9]\d{5}\b/g), pin = pins ? pins[pins.length - 1] : '';
+    const addr = pin ? full.replace(pin, '').replace(/[\s,\-]+$/, '').trim() : full;
+    const had = !!a.storeName;
+    return '<div style="margin:12px 0 0;padding:10px 12px 12px;border-radius:12px;background:#f2f4f7">' +
+      '<p style="margin:0;font-weight:800">✍️ SOR Dealer Agreement details</p>' +
+      '<p class="muted small" style="margin:4px 0 0">These are printed in the agreement, and the signing link goes to this email and mobile. Ask the dealer and check every line' +
+        (had ? ': what is filled below is from the last try, which could not be sent.' : '.') + '</p>' +
+      '<label for="saStore">Store name <span class="muted">(as it should be printed in the agreement)</span></label><input id="saStore" maxlength="120" value="' + v(a.storeName) + '">' +
+      '<label for="saName">Who will sign? Full name <span class="muted">(as on Aadhaar / PAN)</span></label><input id="saName" maxlength="80" value="' + v(a.signatory) + '">' +
+      '<label for="saAddr">Full store address <span class="muted">(without the PIN code)</span></label><textarea id="saAddr" rows="3" maxlength="400">' + v(addr) + '</textarea>' +
+      '<label for="saPin">PIN code</label><input id="saPin" inputmode="numeric" maxlength="6" value="' + v(pin) + '">' +
+      '<label for="saEmail">Email of the person who will sign <span class="muted">(the signing link goes here)</span></label><input id="saEmail" type="email" maxlength="120" value="' + v(a.sentTo) + '">' +
+      '<label for="saMobile">Mobile of the person who will sign <span class="muted">(10 digits)</span></label><input id="saMobile" type="tel" inputmode="numeric" maxlength="10" value="' + v(a.mobile) + '">' +
+      '<label id="saOkRow" style="display:flex;gap:8px;align-items:flex-start;margin-top:12px;font-weight:600"><input type="checkbox" id="saOk" style="width:auto;margin-top:3px"><span>I have checked these details with the dealer</span></label></div>';
+  }
+  const AGR_ROUTES = [[/store name/i, 'saStore'], [/full name/i, 'saName'], [/store address/i, 'saAddr'], [/PIN code/i, 'saPin'], [/valid email/i, 'saEmail'], [/mobile number/i, 'saMobile'], [/tick that/i, 'saOkRow']];
+  function readAgr() {
+    return { storeName: val('saStore'), signatory: val('saName'), address: val('saAddr'), pin: val('saPin'), email: val('saEmail'), mobile: val('saMobile'), checked: document.getElementById('saOk').checked };
+  }
+  function checkAgr(x) {
+    const bad = (id, text) => { fieldError(id, text); return false; };
+    if (x.storeName.length < 2) return bad('saStore', 'Please enter the store name.');
+    if (x.signatory.replace(/[^A-Za-z\u0900-\u097F]/g, '').length < 3) return bad('saName', 'Please enter the full name of the person who will sign.');
+    if (x.address.replace(/[^A-Za-z0-9\u0900-\u097F]/g, '').length < 10) return bad('saAddr', 'Please enter the full store address.');
+    if (!/^[1-9]\d{5}$/.test(x.pin)) return bad('saPin', 'Please enter the 6-digit PIN code.');
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(x.email)) return bad('saEmail', 'Please enter a valid email ID. The signing link goes there.');
+    if (!/^[6-9]\d{9}$/.test(x.mobile)) return bad('saMobile', 'Please enter the 10-digit mobile number.');
+    if (!x.checked) return bad('saOkRow', 'Please tick this after checking the details with the dealer.');
+    return true;
+  }
+  // A dealer who ordered before this step existed, or whose agreement failed: the same details, on their own
+  function openDealerAgr(id) {
+    dlrForm = { id: id, kind: 'agr', outcome: '', dealsIn: [], products: [], points: [] };
+    renderDealers();
+    const el = document.getElementById('dlr-' + id);
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+  function dealerAgrHtml(d) {
+    return '<div class="lead-form">' + agrFieldsHtml(d) +
+      '<button id="saGo" type="button" class="big in" onclick="submitDealerAgr()">✍️ Send for e-signature</button>' +
+      '<p class="center" style="margin:6px 0 0"><button type="button" class="linkbtn" onclick="cancelDealerForm()">Cancel</button></p></div>';
+  }
+  function submitDealerAgr() {
+    const f = dlrForm;
+    if (!f || f.kind !== 'agr') return;
+    clearFieldErrors('dlr-' + f.id);
+    const x = readAgr();
+    if (!checkAgr(x)) return;
+    withButton('saGo', 'Sending…', async () => {
+      dealers = await call('dealerAgreementSend', f.id, x);
+      dlrForm = null;
+      renderDealers();
+      message('Sent to ' + x.email + ' for e-signature ✅', 'ok');
+    }, m => routeError(m, AGR_ROUTES, 'saGo'));
+  }
+  function resendDealerAgreement(id) {
+    withButton('agr-' + id, 'Sending…', async () => {
+      dealers = await call('dealerAgreementSend', id);
+      renderDealers();
+      message('Signing link sent again ✅', 'ok');
+    });
   }
   function openDealerForm(id) {
     const d = dealers.dealers.find(x => x.id === id), p = (d && d.pitch) || {};
@@ -4185,7 +4264,11 @@ table, td, th, .tgt, .value { font-variant-numeric: tabular-nums; }
       '<input id="' + id + '" type="number" inputmode="numeric" min="0" max="999" placeholder="0" oninput="dealerOrderTotal()">';
     return '<div class="lead-form">' +
       '<p style="margin:0;font-weight:800">' + (n ? '🔁 Repeat order (replenishment), order no. ' + (n + 1) : '🧾 First order') + '</p>' +
-      qty('doRanger', 'Ranger') + qty('doViper', 'Viper') +
+      (agrNeeded(d) ? agrFieldsHtml(d) : '') +
+      (dealers.colours ? ['Ranger', 'Viper'].map(name => '<p style="margin:14px 0 0;font-weight:800">' + name + ' <span class="muted" style="font-weight:400">(dealer price ' + rupees(pr[name]) + ' each)</span></p>' +
+        (dealers.colours[name] || []).map((c, i) => '<label for="doC-' + name + '-' + i + '">' + esc(c) + ': how many?</label>' +
+          '<input id="doC-' + name + '-' + i + '" type="number" inputmode="numeric" min="0" max="999" placeholder="0" oninput="dealerOrderTotal()">').join('')).join('')
+        : qty('doRanger', 'Ranger') + qty('doViper', 'Viper')) +
       '<p id="doTotal" style="margin:12px 0 0;font-weight:800">Order amount: ₹0</p>' +
       '<label for="doAdvance">Advance received (₹) <span class="muted">(optional)</span></label><input id="doAdvance" type="number" inputmode="numeric" min="0" placeholder="0">' +
       '<label for="doPay">Payment mode <span class="muted">(needed if there is an advance)</span></label><select id="doPay"><option value="">Choose…</option>' +
@@ -4195,25 +4278,46 @@ table, td, th, .tgt, .value { font-variant-numeric: tabular-nums; }
       '<button id="doGo" type="button" class="big in" onclick="submitDealerOrder()">🧾 Save order</button>' +
       '<p class="center" style="margin:6px 0 0"><button type="button" class="linkbtn" onclick="cancelDealerForm()">Cancel</button></p></div>';
   }
-  function dealerOrderAmount() { return (Number(val('doRanger')) || 0) * dealers.prices.Ranger + (Number(val('doViper')) || 0) * dealers.prices.Viper; }
+  // With colours: a model's quantity is the total of its colour boxes
+  function dlrModelQty(name) {
+    if (!dealers.colours) return Number(val('do' + name)) || 0;
+    return (dealers.colours[name] || []).reduce((a, c, i) => a + (Number(val('doC-' + name + '-' + i)) || 0), 0);
+  }
+  function dealerOrderAmount() { return dlrModelQty('Ranger') * dealers.prices.Ranger + dlrModelQty('Viper') * dealers.prices.Viper; }
   function dealerOrderTotal() { document.getElementById('doTotal').textContent = 'Order amount: ' + rupees(dealerOrderAmount()); }
   function submitDealerOrder() {
     const f = dlrForm;
     if (!f || f.kind !== 'order') return;
     clearFieldErrors('dlr-' + f.id);
-    const x = { dealerId: f.id, ranger: val('doRanger'), viper: val('doViper'), advance: val('doAdvance'), payMode: val('doPay'), deliverBy: val('doDate'), remarks: val('doNote') };
+    const x = { dealerId: f.id, ranger: dealers.colours ? '' : val('doRanger'), viper: dealers.colours ? '' : val('doViper'), advance: val('doAdvance'), payMode: val('doPay'), deliverBy: val('doDate'), remarks: val('doNote') };
     const whole = s => s === '' || /^\d{1,3}$/.test(s);
-    if (!whole(x.ranger)) { fieldError('doRanger', 'Enter a number from 0 to 999.'); return; }
-    if (!whole(x.viper)) { fieldError('doViper', 'Enter a number from 0 to 999.'); return; }
-    if (!Number(x.ranger) && !Number(x.viper)) { fieldError('doRanger', 'How many Ranger and how many Viper? Enter at least one.'); return; }
+    const rId = dealers.colours ? 'doC-Ranger-0' : 'doRanger', vId = dealers.colours ? 'doC-Viper-0' : 'doViper';
+    if (dealers.colours) {
+      x.colours = {};
+      for (const name of ['Ranger', 'Viper']) {
+        x.colours[name] = {};
+        const list = dealers.colours[name] || [];
+        for (let i = 0; i < list.length; i++) {
+          const v = val('doC-' + name + '-' + i);
+          if (!whole(v)) { fieldError('doC-' + name + '-' + i, 'Enter a number from 0 to 999.'); return; }
+          x.colours[name][list[i]] = v;
+        }
+      }
+      x.ranger = String(dlrModelQty('Ranger') || ''); x.viper = String(dlrModelQty('Viper') || '');
+    }
+    if (!whole(x.ranger)) { fieldError(rId, 'Enter a number from 0 to 999.'); return; }
+    if (!whole(x.viper)) { fieldError(vId, 'Enter a number from 0 to 999.'); return; }
+    if (!Number(x.ranger) && !Number(x.viper)) { fieldError(rId, dealers.colours ? 'How many of which colour? Enter at least one.' : 'How many Ranger and how many Viper? Enter at least one.'); return; }
     if (Number(x.advance) > dealerOrderAmount()) { fieldError('doAdvance', 'The advance cannot be more than the order amount.'); return; }
     if (Number(x.advance) > 0 && !x.payMode) { fieldError('doPay', 'Please choose the payment mode of the advance.'); return; }
+    if (agrNeeded(dealers.dealers.find(z => z.id === f.id) || {})) { x.agr = readAgr(); if (!checkAgr(x.agr)) return; }
     withButton('doGo', 'Saving…', async () => {
       dealers = await call('dealerOrder', x);
       dlrForm = null; dlrFilter = 'done';
       renderDealers();
-      message('Order saved ✅', 'ok');
-    }, m => routeError(m, [[/Ranger quantity|enter the quantity/i, 'doRanger'], [/Viper quantity/i, 'doViper'], [/payment mode/i, 'doPay'], [/advance/i, 'doAdvance'], [/delivery date/i, 'doDate']], 'doGo'));
+      const now = (dealers.dealers.find(z => z.id === x.dealerId) || {}).agreement;
+      message(dealers.sor && now && now.status === 'Sent' && !(now.at < new Date(Date.now() - 6e4).toISOString()) ? 'Order saved ✅ SOR agreement sent to ' + now.sentTo + ' for e-signature' : 'Order saved ✅', 'ok');
+    }, m => routeError(m, AGR_ROUTES.concat([[/Ranger.*quantity|enter the quantity/i, rId], [/Viper.*quantity/i, vId], [/payment mode/i, 'doPay'], [/advance/i, 'doAdvance'], [/delivery date/i, 'doDate']]), 'doGo'));
   }
 
   // Onboarding a dealer: the details and documents the company needs to bill them (saved once; open again to correct)
